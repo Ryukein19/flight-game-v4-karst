@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KARST QUEEN K-2 — Ha Long Bay at Dawn</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1a16; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  /* Read aloud, never shown: the status line screen readers announce. */
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="KARST QUEEN K-2: fly a twin-prop amphibian over Ha Long Bay, thread the rings, deliver mail, rescue a fishing crew, land on the lit dock"></canvas>
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
+
+<!--
+  KARST QUEEN K-2 — Ha Long Bay at Dawn.
+  Static files only: this page loads ./src/main.js and its sibling modules,
+  nothing from the network. Play with keyboard + mouse; screenshots are flown
+  by the scripted pilot (?shot=cover|cockpit|squall|medevac).
+-->

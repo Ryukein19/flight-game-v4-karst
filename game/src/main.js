@@ -263,7 +263,7 @@ function render() {
   drawSpray(ctx, cam, pose.pos, pose.heading, pose.pitch, pose.roll, state.particles);
   drawFloatRing(ctx, cam, pose.pos, pose.heading, pose.pitch, pose.roll, state.plane, state.time);
 
-  if (state.view === 'chase') drawChaseAircraft(ctx, W, H, state.plane, state.time);
+  if (state.view === 'chase') drawChaseAircraft(ctx, W, H, state.plane, state.time, state.landingLight);
   else drawCockpitPanel(ctx, W, H, state.plane, state.mission, state.time, state.world);
   // The SOS boat (and her raft) paint again on top of the aircraft when
   // they are near and ahead — the fuselage must never hide the rescue.

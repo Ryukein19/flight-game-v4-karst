@@ -49,22 +49,23 @@ export function stepWake(trail, plane, dt) {
   }
 }
 
-// Judge one touchdown. sink in m/s, align in degrees off the dock heading,
-// flare in radians of nose-up at touch, fuel in %. Returns graded parts.
+// Judge one touchdown. sink in m/s, align in degrees off the carrier
+// heading, flare in radians of nose-up at touch, fuel in %. Returns
+// graded parts. Speeds are jet speeds: a trap at 56–62 m/s is textbook.
 export function gradeLanding(sink, align, flare, fuel, speed) {
   const sinkScore = sink <= 1.2 ? 100 : sink <= 2.5 ? 88 : sink <= 3.4 ? 70 : sink <= 5 ? 45 : 20;
   const alignScore = align <= 4 ? 100 : align <= 9 ? 85 : align <= 16 ? 65 : align <= 28 ? 40 : 15;
   const flareScore = flare >= 0.06 && flare <= 0.22 ? 100 : flare >= 0.02 ? 78 : flare >= -0.02 ? 55 : 25;
   const fuelScore = fuel >= 25 ? 100 : fuel >= 12 ? 80 : fuel >= 5 ? 55 : 25;
-  const speedScore = speed <= 48 ? 100 : speed <= 58 ? 75 : 45;
+  const speedScore = speed <= 62 ? 100 : speed <= 72 ? 75 : 45;
   const total = Math.round(
     sinkScore * 0.3 + alignScore * 0.25 + flareScore * 0.2 + fuelScore * 0.15 + speedScore * 0.1,
   );
   const verdict =
-    total >= 88 ? 'TEXTBOOK — glassy water, greased it on' :
-    total >= 70 ? 'SOLID — a working landing, she floats and stays dry' :
-    total >= 50 ? 'ROUGH — she floats, but the hull felt it' :
-    'HARD — the Queen will need the boatyard';
+    total >= 88 ? 'TEXTBOOK — caught the wire, greased it on' :
+    total >= 70 ? 'SOLID — a working trap, the hook held' :
+    total >= 50 ? 'ROUGH — she trapped, but the airframe felt it' :
+    'HARD — the Viper will need the hangar';
   return { sinkScore, alignScore, flareScore, fuelScore, speedScore, total, verdict };
 }
 

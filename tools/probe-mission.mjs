@@ -30,7 +30,7 @@ try {
   const t0 = Date.now();
   while (Date.now() - t0 < maxS * 1000) {
     await sleep(5000);
-    const s = await evl(`(() => { const st = window.__gameState; if (!st) return null; const p = st.plane, m = st.mission; return { t: +st.shotTime.toFixed(0), mode: st.mode, rings: m.ringsPassed, deliv: m.deliveries, raft: m.raftDropped, complete: m.complete, score: m.score, fuel: Math.round(p.fuel), dmg: Math.round(p.damage), x: Math.round(p.x), y: Math.round(p.y), z: Math.round(p.z), spd: Math.round(p.speed), debrief: st.debrief ? st.debrief.total : null, crash: st.crash ? st.crash.title : null }; })()`);
+    const s = await evl(`(() => { const st = window.__gameState; if (!st) return null; const p = st.plane, m = st.mission; return { t: +st.shotTime.toFixed(0), mode: st.mode, rings: m.ringsPassed, chk: m.checkpoints, raft: m.raftDropped, complete: m.complete, score: m.score, fuel: Math.round(p.fuel), dmg: Math.round(p.damage), x: Math.round(p.x), y: Math.round(p.y), z: Math.round(p.z), spd: Math.round(p.speed), debrief: st.debrief ? st.debrief.total : null, crash: st.crash ? st.crash.title : null }; })()`);
     console.log(JSON.stringify(s));
     if (s && (s.mode === 'debrief' || s.mode === 'crashed')) break;
   }

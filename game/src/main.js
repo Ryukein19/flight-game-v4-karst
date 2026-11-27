@@ -3,7 +3,7 @@
 // flies, the terrain draws the bay, the missions set the goals, the HUD
 // reads them out, and the scripted pilot flies the screenshots.
 
-import { newPlane, stepFlight, stepWater, checkKarstStrike, stepSquallDamage, isDead } from './flight-model.js';
+import { newPlane, stepFlight, stepDeck, stepWater, checkKarstStrike, stepSquallDamage, isDead } from './flight-model.js';
 import { buildWorld, makeCamera, project, horizonY, drawSky, drawWater, drawFarRidge, drawWorldObjects, drawBoat, papiReds } from './karst-terrain.js';
 import { newParticles, burstSpray, stepParticles, stepWake, drawWake, drawSpray, drawFloatRing, waveHeight } from './water-physics.js';
 import { drawCompass, drawTapes, drawBars, drawGaugeRow, drawChecklist, drawBanner, drawDecision, drawWarnings, drawBoatDiamond } from './hud-instruments.js';
@@ -38,6 +38,9 @@ const state = {
   toast: null,
   landingLight: false,
   autopilot: false,
+  papiFrozen: null, // the PAPI read frozen on short final — the deck shows
+  // the approach read after the trap, not the all-red read of a jet
+  // sitting on the deck
   shot: null,
   shotTime: 0,
   shotReady: false,
@@ -53,9 +56,10 @@ function startMission(id) {
   state.weatherMode = id === 'rescue' ? 'squall' : id === 'medevac' ? 'night' : 'dawn';
   state.weather = newWeather(state.weatherMode);
   state.plane = newPlane();
+  if (id === 'mail') { state.plane.fuel = 85; } // the canyon starts short: burner or cruise is the decision
   if (id === 'rescue') { state.plane.x = 620; state.plane.z = -380; state.plane.heading = 0.5; }
   if (id === 'medevac') { state.plane.x = 0; state.plane.z = -1980; state.plane.fuel = 34; state.landingLight = true; }
-  state.debrief = null; state.crash = null; state.toast = null;
+  state.debrief = null; state.crash = null; state.toast = null; state.papiFrozen = null;
   state.particles = newParticles(); state.wakeTrail = [];
   state.mode = 'fly';
   setToast(`${state.mission.name.toUpperCase()} — ${state.mission.briefing}`, '#ffd76a');
@@ -86,6 +90,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Digit1') { startMission('mail'); return; }
   if (e.code === 'Digit2') { startMission('rescue'); return; }
   if (e.code === 'Digit3') { startMission('medevac'); return; }
+  if (e.code === 'Digit4') { startMission('intercept'); return; }
   if (KEYMAP[e.code]) { state.keys[KEYMAP[e.code]] = true; e.preventDefault(); }
 });
 addEventListener('keyup', (e) => { if (KEYMAP[e.code]) state.keys[KEYMAP[e.code]] = false; });
@@ -100,8 +105,8 @@ function onSpace() {
   if (state.mode !== 'fly') return;
   if (state.mission.id === 'rescue' && !state.mission.raftDropped) {
     const res = dropRaft(state.mission, state.world, state.plane);
-    if (res === 'raft') { setToast('RAFT AWAY — right on the marker!', '#5ad8a0'); burstSpray(state.particles, state.plane.x, 1, state.plane.z, 24, 4); }
-    else if (res === 'raft-miss') setToast('RAFT AWAY — but off the marker. Circle back.', '#ff9a7a');
+    if (res === 'raft') { setToast('POD AWAY — right on the marker!', '#5ad8a0'); burstSpray(state.particles, state.plane.x, 1, state.plane.z, 24, 4); }
+    else if (res === 'raft-miss') setToast('POD AWAY — but off the marker. Circle back.', '#ff9a7a');
   }
 }
 
@@ -143,8 +148,17 @@ function update(dt) {
   let input = state.autopilot ? autopilotInput(state, dt) : readInput();
   if (state.autopilot && autopilotWantsRaft(state)) {
     const res = dropRaft(state.mission, state.world, plane);
-    if (res === 'raft') setToast('RAFT AWAY — right on the marker!', '#5ad8a0');
-    else if (res === 'raft-miss') setToast('RAFT AWAY — off the marker.', '#ff9a7a');
+    if (res === 'raft') setToast('POD AWAY — right on the marker!', '#5ad8a0');
+    else if (res === 'raft-miss') setToast('POD AWAY — off the marker.', '#ff9a7a');
+  }
+  // The crosswind on the carrier final (medevac only): a steady push
+  // from the west in the last 500 m, so the trap is flown crabbed into
+  // the wind, not straight down the centreline. 3 m/s is a real drift
+  // against a 23 m half-width deck — it bites, and the centreline aim
+  // in the pilot crabs to hold it.
+  if (state.mission.id === 'medevac') {
+    const dC = Math.hypot(plane.x - state.world.carrier.x, plane.z - state.world.carrier.z);
+    if (dC < 500 && !plane.onDeck) plane.x += 3.0 * dt;
   }
   stepFlight(plane, input, state.world, dt, state.time);
   windDrift(state.weather, plane, dt);
@@ -156,42 +170,50 @@ function update(dt) {
   if (strike === 'karst') {
     burstSpray(state.particles, plane.x, plane.y, plane.z, 40, 7);
     if (isDead(plane)) return endCrash('karst');
-    setToast('KARST STRIKE — hull damage!', '#ff9a7a');
+    setToast('KARST STRIKE — airframe damage!', '#ff9a7a');
   }
 
-  // Water contact.
-  const touch = stepWater(plane, dt, state.time);
-  if (touch === 'capsize') return endCrash('capsize');
-  if (touch === 'hard-landing') {
+  // Carrier-deck trap first: over the deck, the deck owns the touch.
+  // Anywhere else, water contact is a ditch — a fighter does not land
+  // on water.
+  const trap = stepDeck(plane, state.world, dt);
+  if (trap === 'deck-crash') return endCrash('deck-crash');
+  if (trap === 'hard-landing') {
     burstSpray(state.particles, plane.x, 1, plane.z, 50, 8);
-    setToast('HARD TOUCHDOWN — the hull felt that', '#ff9a7a');
+    setToast('HARD TRAP — the airframe felt that', '#ff9a7a');
   }
-  if (touch === 'splashdown') {
+  if (trap === 'trap') {
     burstSpray(state.particles, state.plane.x, 1, state.plane.z, 48, 7);
   }
+  const touch = trap || stepWater(plane, dt, state.time);
+  if (touch === 'ditch') return endCrash('ditch');
   stepWake(state.wakeTrail, plane, dt);
-  // Bow spray while she runs on the water: takeoff and taxi throw water.
-  if (plane.onWater && plane.speed > 15) {
-    burstSpray(state.particles, plane.x, 1, plane.z, 2, 3);
-  }
   stepParticles(state.particles, dt);
 
-  // Mission progress; a touchdown near the goal ends the sortie with a debrief.
-  const landedInfo = touch === 'splashdown' || touch === 'hard-landing' ? touch : null;
+  // PAPI freeze: the first time the jet crosses 150 m from the carrier
+  // on final, record the glidepath read. After the trap the deck shows
+  // that read — the approach read — instead of going all-red.
+  if (state.papiFrozen === null && !plane.landed) {
+    const dC = Math.hypot(plane.x - state.world.carrier.x, plane.z - state.world.carrier.z);
+    if (dC < 150) state.papiFrozen = papiReds(plane, state.world.carrier);
+  }
+
+  // Mission progress; a trap near the carrier ends the sortie with a debrief.
+  const landedInfo = touch === 'trap' || touch === 'hard-landing' ? touch : null;
   const events = updateMission(state.mission, state.world, plane, dt, landedInfo);
   for (const ev of events) {
     if (ev === 'ring') setToast(`RING ${state.mission.ringsPassed}/8 — +150`, '#5ad8a0');
-    if (ev === 'mail') setToast(`MAIL DELIVERED — ${state.mission.deliveries}/3 villages`, '#5ad8a0');
+    if (ev === 'mail') setToast(`CHECKPOINT MARKED — ${state.mission.checkpoints}/3`, '#5ad8a0');
+    if (ev === 'shadow') setToast('INTRUDER SHADOWED — 5s inside 150 m. Return and trap.', '#ffd76a');
     if (ev === 'complete') setToast(state.mission.completeText, '#ffd76a');
   }
   if (landedInfo) {
     const nearGoal = state.mission.id === 'mail'
-      ? Math.hypot(plane.x - state.world.dock.x, plane.z - state.world.dock.z) < 260 && state.mission.ringsPassed === 8 && state.mission.deliveries === 3
+      ? Math.hypot(plane.x - state.world.carrier.x, plane.z - state.world.carrier.z) < 130 && state.mission.ringsPassed === 8 && state.mission.checkpoints === 3
       : state.mission.id === 'rescue'
-        ? Math.hypot(plane.x - state.world.boat.x, plane.z - state.world.boat.z) < 170 && state.mission.raftDropped
-        : Math.hypot(plane.x - state.world.dock.x, plane.z - state.world.dock.z) < 240;
+        ? Math.hypot(plane.x - state.world.carrier.x, plane.z - state.world.carrier.z) < 130 && state.mission.raftDropped && state.mission.raftOnTarget
+        : Math.hypot(plane.x - state.world.carrier.x, plane.z - state.world.carrier.z) < 130;
     if (nearGoal || state.mission.complete) return endLanding();
-    if (touch === 'splashdown') setToast('ON THE WATER — throttle up to take off again (Shift)', '#cfeee0');
   }
   if (isDead(plane)) return endCrash('karst');
 
@@ -258,7 +280,11 @@ function render() {
   drawFarRidge(ctx, cam, hy, pose.heading, pal, state.time);
   drawWater(ctx, cam, pal, hy, state.time, sunScreen ? sunScreen.x : null);
   drawLandingLight(ctx, cam, pose.pos, pose.heading, pose.pitch, pose.roll, state.plane, state.landingLight);
-  drawWorldObjects(ctx, cam, pose.pos, pose.heading, pose.pitch, pose.roll, state.world, pal, state.plane, state.time);
+  // The PAPI value is the frozen final read once the jet has trapped,
+  // the live read while she is still flying.
+  const papiValue = (state.plane.landed || state.plane.onDeck) && state.papiFrozen !== null
+    ? state.papiFrozen : papiReds(state.plane, state.world.carrier);
+  drawWorldObjects(ctx, cam, pose.pos, pose.heading, pose.pitch, pose.roll, state.world, pal, state.plane, state.time, papiValue);
   drawWake(ctx, cam, pose.pos, pose.heading, pose.pitch, pose.roll, state.wakeTrail);
   drawSpray(ctx, cam, pose.pos, pose.heading, pose.pitch, pose.roll, state.particles);
   drawFloatRing(ctx, cam, pose.pos, pose.heading, pose.pitch, pose.roll, state.plane, state.time);
@@ -278,7 +304,7 @@ function render() {
   // HUD.
   const headingDeg = ((state.plane.heading * 57.2958) % 360 + 360) % 360;
   drawCompass(ctx, W, headingDeg);
-  drawTapes(ctx, W, state.plane, papiReds(state.plane, state.world.dock));
+  drawTapes(ctx, W, state.plane, papiValue);
   drawBars(ctx, state.plane);
   if (state.view === 'chase') drawGaugeRow(ctx, W, state.plane, state.mission);
   drawChecklist(ctx, W, H, state.mission, state.plane);
@@ -319,36 +345,37 @@ function drawMenu(ctx) {
   ctx.textAlign = 'center';
   ctx.fillStyle = '#ffd76a';
   ctx.font = '800 54px system-ui, sans-serif';
-  ctx.fillText('KARST QUEEN K-2', W / 2, 150);
+  ctx.fillText('KARST VIPER K-2', W / 2, 150);
   ctx.fillStyle = '#eafaf2';
   ctx.font = '700 22px system-ui, sans-serif';
-  ctx.fillText('HA LONG BAY AT DAWN — a twin-prop amphibian, three missions, one tank of fuel', W / 2, 192);
+  ctx.fillText('HA LONG BAY AT DAWN — an original fighter jet, four missions, one tank of fuel', W / 2, 192);
   ctx.font = '600 16px system-ui, sans-serif';
   ctx.fillStyle = '#9fd8c4';
-  ctx.fillText('A complete flight game: chase + cockpit views, lit instruments, fuel and damage that bind, scored landings.', W / 2, 222);
+  ctx.fillText('A complete flight game: chase + cockpit views, lit instruments, fuel and damage that bind, scored carrier traps.', W / 2, 222);
   const cards = [
-    ['1 — DAWN MAIL RUN', '8 rings, 3 villages, bring her home'],
-    ['2 — SQUALL RESCUE', 'Drop the raft, land beside the boat'],
-    ['3 — NIGHT MEDEVAC', 'One tank. Land on the lit dock.'],
+    ['1 — DAWN CANYON RUN', '8 rings, 3 checkpoints, trap aboard'],
+    ['2 — SQUALL RESCUE', 'Drop the pod, trap aboard'],
+    ['3 — NIGHT CARRIER RECOVERY', 'One tank. Trap on the lit deck.'],
+    ['4 — SCRAMBLE INTERCEPT', 'Shadow the drone, trap aboard'],
   ];
   cards.forEach(([title, sub], i) => {
-    const x = W / 2 - 330 + i * 230, y = 300;
+    const x = W / 2 - 462 + i * 235, y = 300;
     ctx.fillStyle = 'rgba(8,18,16,0.8)';
     ctx.strokeStyle = '#ffd76a';
-    ctx.beginPath(); ctx.roundRect(x, y, 210, 110, 10); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(x, y, 220, 110, 10); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#ffd76a';
-    ctx.font = '800 17px system-ui, sans-serif';
-    ctx.fillText(title, x + 105, y + 36);
+    ctx.font = '800 15px system-ui, sans-serif';
+    ctx.fillText(title, x + 110, y + 36);
     ctx.fillStyle = '#eafaf2';
-    ctx.font = '600 14px system-ui, sans-serif';
-    ctx.fillText(sub, x + 105, y + 68);
+    ctx.font = '600 13px system-ui, sans-serif';
+    ctx.fillText(sub, x + 110, y + 68);
   });
   ctx.fillStyle = '#eafaf2';
   ctx.font = '600 16px system-ui, sans-serif';
-  ctx.fillText('W/S pitch  •  A/D bank  •  Shift/Ctrl throttle  •  SPACE raft  •  V cockpit  •  F landing light  •  R restart', W / 2, 470);
+  ctx.fillText('W/S pitch  •  A/D bank  •  Shift/Ctrl throttle  •  SPACE pod  •  V cockpit  •  F landing light  •  R restart', W / 2, 470);
   ctx.fillStyle = '#ffd76a';
   ctx.font = '800 20px system-ui, sans-serif';
-  ctx.fillText('PRESS 1, 2 OR 3 — OR CLICK — TO FLY', W / 2, 520);
+  ctx.fillText('PRESS 1, 2, 3 OR 4 — OR CLICK — TO FLY', W / 2, 520);
 }
 
 // ---------------------------------------------------------------------------
@@ -358,7 +385,7 @@ function drawMenu(ctx) {
 state.mission = newMission('mail', state.world);
 attachVillages(state.mission, state.world);
 if (shotParam) {
-  startMission(shotParam === 'squall' ? 'rescue' : shotParam === 'medevac' ? 'medevac' : 'mail');
+  startMission(shotParam === 'squall' ? 'rescue' : shotParam === 'medevac' ? 'medevac' : shotParam === 'intercept' ? 'intercept' : 'mail');
   setupShot(state, shotParam);
   // setupShot re-positions the plane after startMission reset it; rebuild the
   // mission state to match the shot's weather and mode.

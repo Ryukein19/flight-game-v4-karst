@@ -1,4 +1,4 @@
-// KARST QUEEN K-2 — Ha Long Bay dawn seaplane game (best-flight-game-20261126-0057).
+// KARST VIPER K-2 — Ha Long Bay dawn fighter game (best-flight-game-20261126-0057).
 // Entry program (Node 24, standard library only): copies this repository's game/
 // and screenshots/ to /output (or MAKEFUN_OUTPUT_DIR outside the grader) and
 // writes /output/dossier.json with buildDossier from vendor/makefun-game.ts.

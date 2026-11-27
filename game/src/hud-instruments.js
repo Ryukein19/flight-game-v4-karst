@@ -75,8 +75,8 @@ export function drawTapes(ctx, w, plane, papiReds) {
   const vs = plane.verticalSpeed * 196.85; // fpm
   text(ctx, `V/S ${vs >= 0 ? '+' : ''}${Math.round(vs)} FPM`, 92, 312, '700 15px system-ui, sans-serif',
     Math.abs(vs) > 600 ? '#ff9a7a' : '#cfeee0', 'center');
-  // PAPI mini-array beside the IAS tape: the same four lights the dock
-  // shows, so the glidepath reads even when the dock is behind the plane.
+  // PAPI mini-array beside the IAS tape: the same four lights the carrier
+  // shows, so the glidepath reads even when the deck is behind the plane.
   if (typeof papiReds === 'number') {
     const px = w - 172, py = 322;
     text(ctx, 'PAPI', px, py + 8, '700 13px system-ui, sans-serif', '#9fd8c4', 'left');
@@ -96,7 +96,7 @@ export function drawBars(ctx, plane) {
   panel(ctx, x - 8, y - 14, w + 16, 146, 0.6);
   bar(ctx, x, y, w, 'THR', plane.throttle, '#ffd76a');
   bar(ctx, x, y + 40, w, 'FUEL', plane.fuel / 100, plane.fuel < 25 ? '#ff7a5a' : '#5ad8a0');
-  bar(ctx, x, y + 80, w, 'HULL', plane.damage / 100, plane.damage > 60 ? '#ff5a4a' : '#ff9a5a');
+  bar(ctx, x, y + 80, w, 'AIRFRAME', plane.damage / 100, plane.damage > 60 ? '#ff5a4a' : '#ff9a5a');
   text(ctx, `${Math.round(plane.fuel)}%  •  ${Math.round(plane.fuel * 1.7)} NM LEFT`, x, y + 118,
     '700 15px system-ui, sans-serif', plane.fuel < 25 ? '#ff9a7a' : '#cfeee0');
 }
@@ -166,7 +166,7 @@ export function drawGaugeRow(ctx, w, plane, mission) {
   const y = 668, r = 30, gap = 74;
   const cx0 = w / 2 - gap * 2.5;
   const gauges = [
-    ['RPM', plane.throttle * 0.92 + 0.08, { max: 2700, unit: '' }],
+    ['N1', plane.throttle, { max: 100, unit: '' }],
     ['OIL', 0.72, { max: 90, unit: '' }],
     ['FUEL FLOW', plane.throttle, { max: 42, unit: '' }],
     ['EGT', 0.45 + plane.throttle * 0.4, { max: 900, unit: '' }],
@@ -213,8 +213,8 @@ export function drawBanner(ctx, w, line, sub) {
   if (sub) text(ctx, sub, w / 2, 134, '700 17px system-ui, sans-serif', '#eafaf2', 'center');
   // The aircraft's nameplate lives in the HUD now, top left, not painted
   // on the wing where it overlapped the art.
-  text(ctx, 'KARST QUEEN K-2', 24, 30, '800 16px system-ui, sans-serif', '#ffe9b0', 'left');
-  text(ctx, 'HA LONG BAY  •  TWIN-PROP AMPHIBIAN', 24, 50, '600 11px system-ui, sans-serif', '#9fd8c4', 'left');
+  text(ctx, 'KARST VIPER K-2', 24, 30, '800 16px system-ui, sans-serif', '#ffe9b0', 'left');
+  text(ctx, 'HA LONG BAY  •  FIGHTER JET', 24, 50, '600 11px system-ui, sans-serif', '#9fd8c4', 'left');
 }
 
 // A HUD diamond over the SOS boat with its distance, so the boat reads
@@ -243,7 +243,7 @@ export function drawDecision(ctx, w, h, plane, mission) {
   ctx.strokeStyle = '#ff9a5a'; ctx.lineWidth = 2;
   ctx.strokeRect(x, y, 292, 118);
   text(ctx, '⚠ BINGO FUEL', x + 146, y + 24, '800 19px system-ui, sans-serif', '#ff9a7a', 'center');
-  text(ctx, '1 — DIVERT TO THE DOCK', x + 146, y + 56, '700 16px system-ui, sans-serif', '#ffe9b0', 'center');
+  text(ctx, '1 — DIVERT TO THE CARRIER', x + 146, y + 56, '700 16px system-ui, sans-serif', '#ffe9b0', 'center');
   text(ctx, '2 — PRESS ON, THROTTLE BACK', x + 146, y + 82, '700 16px system-ui, sans-serif', '#ffe9b0', 'center');
   text(ctx, `${Math.round(plane.fuel)}% LEFT — THE TANK DECIDES`, x + 146, y + 106, '600 13px system-ui, sans-serif', '#cfeee0', 'center');
 }
@@ -252,10 +252,10 @@ export function drawDecision(ctx, w, h, plane, mission) {
 export function drawWarnings(ctx, w, plane, weather) {
   let y = 150;
   const warn = [];
-  if (plane.fuel <= 0) warn.push(['FLAMEOUT — GLIDE TO WATER', '#ff5a4a']);
+  if (plane.fuel <= 0) warn.push(['FLAMEOUT — GLIDE TO THE CARRIER', '#ff5a4a']);
   else if (plane.fuel < 12) warn.push([`FUEL ${Math.round(plane.fuel)}% — BINGO`, '#ff9a7a']);
-  if (plane.speed < 26 && !plane.onWater) warn.push(['STALL — NOSE DOWN, POWER UP', '#ff9a7a']);
-  if (plane.damage > 60) warn.push([`HULL ${Math.round(plane.damage)}% — SHE IS HURTING`, '#ff5a4a']);
+  if (plane.speed < 40 && !plane.onDeck) warn.push(['STALL — NOSE DOWN, POWER UP', '#ff9a7a']);
+  if (plane.damage > 60) warn.push([`AIRFRAME ${Math.round(plane.damage)}% — SHE IS HURTING`, '#ff5a4a']);
   if (weather.windKnots >= 18) warn.push([`WIND ${weather.windKnots} KT — GUSTING`, '#ffd76a']);
   for (const [s, c] of warn) {
     text(ctx, s, w / 2, y, '800 18px system-ui, sans-serif', c, 'center');

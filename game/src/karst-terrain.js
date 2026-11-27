@@ -1,5 +1,5 @@
 // karst-terrain.js — Ha Long Bay: karst towers, floating villages, the lit
-// seaplane dock, the ring route, and the pinhole camera that projects the
+// carrier deck, the ring route, and the pinhole camera that projects the
 // whole 3D bay onto the 2D canvas. One job: the world and how it is seen.
 // World axes: x east, y up (metres, water is y = 0), z south (so flying
 // north means z decreases). Heading 0 = due north (-z).
@@ -21,7 +21,7 @@ export function mulberry32(seed) {
 export function buildWorld() {
   const rng = mulberry32(20261126);
   const karsts = [];
-  // A winding mail route north, from the start lagoon to the dock.
+  // A winding canyon route north, from the start lagoon to the carrier.
   const route = [
     { x: 0, z: 700, y: 70 }, { x: -160, z: 260, y: 80 }, { x: 120, z: -180, y: 65 },
     { x: -220, z: -620, y: 85 }, { x: 180, z: -1060, y: 70 }, { x: -140, z: -1500, y: 90 },
@@ -38,9 +38,10 @@ export function buildWorld() {
     const cx = ax + t * dx, cz = az + t * dz;
     return Math.hypot(px - cx, pz - cz);
   }
-  // Also clear the dock approach (route end → dock) and the rescue leg
-  // (squall entry → SOS boat): the pilot flies those too.
-  const extraCorridors = [[0, -2420, 0, -2920], [620, -380, 980, -880]];
+  // Also clear the carrier approach (route end → carrier), the rescue leg
+  // (squall entry → SOS boat), and the intruder drone's patrol leg: the
+  // pilot flies those too, and the drone must not fly through rock.
+  const extraCorridors = [[0, -2420, 0, -2920], [620, -380, 980, -880], [-900, -700, 900, -2300]];
   for (let i = 0; i < 90; i++) {
     const x = (rng() - 0.5) * 5200;
     const z = 1300 - rng() * 4600;
@@ -53,7 +54,7 @@ export function buildWorld() {
         if (distToSegment(x, z, ax, az, bx, bz) < 170) { clear = false; break; }
       }
     }
-    if (x * x + (z + 2900) * (z + 2900) < 260 * 260) clear = false; // dock clearing
+    if (x * x + (z + 2900) * (z + 2900) < 400 * 400) clear = false; // carrier clearing — go-arounds must not find rock
     if (!clear) continue;
     const h = 70 + rng() * 170;
     karsts.push({
@@ -98,10 +99,22 @@ export function buildWorld() {
   const rings = route.map((r, i) => ({
     x: r.x, z: r.z, y: r.y, radius: 20, index: i, passed: false,
   }));
-  const dock = { x: 0, z: -2920, heading: 0, name: 'HA LONG SEAPLANE DOCK' };
+  // The carrier: a lit deck at the north end of the route, aligned
+  // north-south (heading 0) so the final runs straight up the deck.
+  // deckY is the deck height above the water; the trap point is the deck
+  // centre. Length 240 m gives the pilot a real deck to hit, not a dot.
+  const carrier = { x: 0, z: -2920, heading: 0, length: 240, width: 46, deckY: 4, name: 'HA LONG CARRIER' };
   const boat = { x: 980, z: -880, heading: 0.6, distress: true };
   const squall = { x: 980, z: -880, radius: 520 };
-  return { karsts, villages, rings, dock, boat, squall, route };
+  // The intruder drone: an unidentified contact crossing the bay on a
+  // straight patrol leg, 45 m/s at 60 m. She ping-pongs the leg — the
+  // intercept is a chase, not a waypoint.
+  const drone = {
+    x: -900, z: -700, y: 60,
+    ax: -900, az: -700, bx: 900, bz: -2300,
+    vx: 33.6, vz: -29.9, speed: 45,
+  };
+  return { karsts, villages, rings, carrier, boat, squall, route, drone };
 }
 
 // ---------------------------------------------------------------------------
@@ -319,7 +332,7 @@ export function drawFarRidge(ctx, cam, hy, heading, pal, time) {
   ctx.restore();
 }
 
-export function drawWorldObjects(ctx, cam, camPos, heading, pitch, roll, world, pal, plane, time) {
+export function drawWorldObjects(ctx, cam, camPos, heading, pitch, roll, world, pal, plane, time, papiRedsValue) {
   // Collect drawables with a depth, paint far to near.
   const items = [];
   for (const t of world.karsts) {
@@ -335,17 +348,60 @@ export function drawWorldObjects(ctx, cam, camPos, heading, pitch, roll, world, 
     const dx = v.x - camPos.x, dz = v.z - camPos.z;
     items.push({ d: dx * dx + dz * dz, kind: 'village', v });
   }
-  items.push({ d: (world.dock.x - camPos.x) ** 2 + (world.dock.z - camPos.z) ** 2, kind: 'dock' });
+  items.push({ d: (world.carrier.x - camPos.x) ** 2 + (world.carrier.z - camPos.z) ** 2, kind: 'carrier' });
   items.push({ d: (world.boat.x - camPos.x) ** 2 + (world.boat.z - camPos.z) ** 2, kind: 'boat' });
+  if (world.drone) items.push({ d: (world.drone.x - camPos.x) ** 2 + (world.drone.z - camPos.z) ** 2, kind: 'drone' });
   items.sort((a, b) => b.d - a.d);
   const nextIdx = (world.rings.find((r) => !r.passed) || { index: -1 }).index;
   for (const it of items) {
     if (it.kind === 'karst') drawKarstTower(ctx, cam, camPos, heading, pitch, roll, it.t, pal);
     else if (it.kind === 'ring') drawRing(ctx, cam, camPos, heading, pitch, roll, it.r, pal, nextIdx);
     else if (it.kind === 'village') drawVillage(ctx, cam, camPos, heading, pitch, roll, it.v, pal, time);
-    else if (it.kind === 'dock') drawDock(ctx, cam, camPos, heading, pitch, roll, world.dock, pal, plane, time);
+    else if (it.kind === 'carrier') drawCarrier(ctx, cam, camPos, heading, pitch, roll, world.carrier, pal, plane, time, papiRedsValue);
+    else if (it.kind === 'drone') drawDrone(ctx, cam, camPos, heading, pitch, roll, world.drone, time);
     else drawBoat(ctx, cam, camPos, heading, pitch, roll, world.boat, pal, time);
   }
+}
+
+// The intruder drone: a small dark delta dart with a blinking red eye,
+// big enough to find at 500 m, small enough to be a chase, not a
+// dogfight. A label names her only when she is near enough to read.
+function drawDrone(ctx, cam, camPos, heading, pitch, roll, drone, time) {
+  const c = project(cam, camPos, heading, pitch, roll, { x: drone.x, y: drone.y, z: drone.z });
+  if (!c || c.depth < 20) return;
+  const s = c.scale;
+  const w = Math.max(5, 26 * s), h = Math.max(4, 18 * s);
+  // Delta dart: nose, swept wings, tail. Dark slate with an orange edge
+  // so she reads against the dawn sky and the teal water.
+  ctx.save();
+  ctx.translate(c.x, c.y);
+  ctx.fillStyle = '#232c38';
+  ctx.beginPath();
+  ctx.moveTo(0, -h);
+  ctx.lineTo(w, h * 0.6);
+  ctx.lineTo(w * 0.25, h * 0.3);
+  ctx.lineTo(-w * 0.25, h * 0.3);
+  ctx.lineTo(-w, h * 0.6);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#e86a1e';
+  ctx.lineWidth = Math.max(1, 1.6 * s);
+  ctx.beginPath();
+  ctx.moveTo(0, -h); ctx.lineTo(w, h * 0.6); ctx.lineTo(-w, h * 0.6);
+  ctx.closePath(); ctx.stroke();
+  // Blinking red eye — the contact the pilot is chasing.
+  if (Math.sin(time * 5) > 0) {
+    ctx.fillStyle = '#ff4a3a';
+    ctx.shadowColor = '#ff4a3a'; ctx.shadowBlur = 10;
+    ctx.beginPath(); ctx.arc(0, 0, Math.max(2, 4 * s), 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+  if (c.depth < 1600) {
+    ctx.fillStyle = 'rgba(10,20,18,0.66)';
+    ctx.font = `700 ${Math.max(12, Math.min(18, 260 * s))}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText('INTRUDER', 0, -h - 12);
+  }
+  ctx.restore();
 }
 
 function drawRing(ctx, cam, camPos, heading, pitch, roll, ring, pal, nextIdx) {
@@ -418,16 +474,20 @@ function drawVillage(ctx, cam, camPos, heading, pitch, roll, v, pal, time) {
     ctx.fillStyle = 'rgba(10,20,18,0.66)';
     ctx.font = `700 ${Math.max(13, Math.min(20, 300 * s))}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
-    ctx.fillText(v.name + (v.delivered ? '  ✓ MAIL DELIVERED' : ''), c.x, c.y - 46 * s);
+    ctx.fillText(v.name + (v.delivered ? '  ✓ CHECKPOINT' : ''), c.x, c.y - 46 * s);
   }
 }
 
 // How many of the four PAPI lights show red for this approach: the
-// glidepath read, shared by the dock lights and the HUD mini-array.
-export function papiReds(plane, dock) {
-  const dx = plane.x - dock.x, dz = plane.z - dock.z;
+// glidepath read, shared by the carrier lights and the HUD mini-array.
+// The glide is measured to the deck centre (the trap point) from the
+// deck height — a jet on the 3-degree slope reads 2 red / 2 white.
+// `reds` may be passed in pre-computed (frozen on final) so the deck
+// shows the approach read even after the trap.
+export function papiReds(plane, carrier) {
+  const dx = plane.x - carrier.x, dz = plane.z - carrier.z;
   const dist = Math.hypot(dx, dz);
-  const glide = dist > 40 ? Math.atan2(plane.y, dist) : 0;
+  const glide = dist > 40 ? Math.atan2(plane.y - carrier.deckY, dist) : 0;
   const ideal = 0.055; // ~3.1 degrees
   if (glide > ideal + 0.02) return 0;
   if (glide > ideal + 0.008) return 1;
@@ -436,54 +496,129 @@ export function papiReds(plane, dock) {
   return 2;
 }
 
-function drawDock(ctx, cam, camPos, heading, pitch, roll, dock, pal, plane, time) {
-  const c = project(cam, camPos, heading, pitch, roll, { x: dock.x, y: 2, z: dock.z });
-  if (!c) return;
-  const s = c.scale;
-  const w = Math.max(10, 130 * s), h = Math.max(4, 10 * s);
-  // Floating platform with a lit edge.
-  ctx.fillStyle = '#3a2c20';
-  ctx.fillRect(c.x - w / 2, c.y - h / 2, w, h);
-  ctx.fillStyle = '#e8b23a';
-  ctx.fillRect(c.x - w / 2, c.y - h / 2, w, Math.max(1.5, h * 0.3));
-  // Dock buildings and mast light.
-  ctx.fillStyle = '#28443e';
-  ctx.fillRect(c.x - w * 0.32, c.y - h * 3.4, w * 0.2, h * 3);
-  ctx.fillRect(c.x + w * 0.12, c.y - h * 2.6, w * 0.16, h * 2.2);
-  const blink = Math.sin(time * 4) > 0;
-  ctx.fillStyle = blink ? '#ff5a4a' : '#7a2a22';
-  ctx.beginPath(); ctx.arc(c.x, c.y - h * 4.6, Math.max(2, 3.4 * s), 0, Math.PI * 2); ctx.fill();
-  // PAPI: four large glowing trapezoid quads on the dock edge — two red /
-  // two white on the glidepath. They sit on the dock's RIGHT edge: the
-  // debrief panel covers the left third and the fuselage the centre, so
-  // the left edge hides them in the medevac still.
-  const reds = papiReds(plane, dock);
-  const py = c.y - h * 1.2;
-  for (let i = 0; i < 4; i++) {
-    const px = c.x + w * 0.12 + i * Math.max(10, 18 * s);
-    const qw = Math.max(8, 14 * s), qh = Math.max(6, 11 * s);
-    ctx.fillStyle = i < reds ? '#ff3b30' : '#ffffff';
-    ctx.shadowColor = i < reds ? '#ff3b30' : '#ffffff';
-    ctx.shadowBlur = 18;
+// The carrier: a long lit deck on the water, drawn in perspective —
+// near end wide, far end narrow — with an island, arrestor wires, deck
+// edge lights and the PAPI. The deck is the landing target, so it reads
+// from far away: the trapezoid and the lit edge carry it.
+function drawCarrier(ctx, cam, camPos, heading, pitch, roll, carrier, pal, plane, time, redsValue) {
+  const cy = carrier.deckY, hw = carrier.width / 2, hl = carrier.length / 2;
+  // Deck corners, near (south, +z) to far (north, -z).
+  const nearL = project(cam, camPos, heading, pitch, roll, { x: carrier.x - hw, y: cy, z: carrier.z + hl });
+  const nearR = project(cam, camPos, heading, pitch, roll, { x: carrier.x + hw, y: cy, z: carrier.z + hl });
+  const farL = project(cam, camPos, heading, pitch, roll, { x: carrier.x - hw, y: cy, z: carrier.z - hl });
+  const farR = project(cam, camPos, heading, pitch, roll, { x: carrier.x + hw, y: cy, z: carrier.z - hl });
+  if (!nearL || !nearR || !farL || !farR) return;
+  const depth = nearL.depth;
+  // Hull in the water under the deck: a dark slab from the deck edge
+  // down to the waterline, so the carrier floats instead of hovering.
+  const hullL = project(cam, camPos, heading, pitch, roll, { x: carrier.x - hw, y: 0, z: carrier.z + hl });
+  const hullR = project(cam, camPos, heading, pitch, roll, { x: carrier.x + hw, y: 0, z: carrier.z + hl });
+  if (hullL && hullR) {
+    ctx.fillStyle = '#232c38';
     ctx.beginPath();
-    ctx.moveTo(px, py);
-    ctx.lineTo(px + qw, py);
-    ctx.lineTo(px + qw * 0.82, py + qh);
-    ctx.lineTo(px + qw * 0.18, py + qh);
+    ctx.moveTo(nearL.x, nearL.y); ctx.lineTo(nearR.x, nearR.y);
+    ctx.lineTo(hullR.x, hullR.y); ctx.lineTo(hullL.x, hullL.y);
     ctx.closePath(); ctx.fill();
+    // Bow wake: white foam at the near end.
+    ctx.fillStyle = 'rgba(235,250,244,0.4)';
+    ctx.beginPath();
+    ctx.ellipse((hullL.x + hullR.x) / 2, hullL.y + 4, Math.abs(hullR.x - hullL.x) * 0.7, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = '#ffd76a';
-  ctx.font = `700 ${Math.max(12, Math.min(16, 240 * s))}px system-ui, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.fillText('PAPI', c.x + w * 0.12 + Math.max(10, 18 * s) * 1.5, py - 10);
-  // The dock's name only reads at approach distance; far away it would
-  // collide with the rings on screen.
-  if (c.depth < 1800) {
-    ctx.fillStyle = 'rgba(10,20,18,0.66)';
-    ctx.font = `700 ${Math.max(13, Math.min(20, 300 * s))}px system-ui, sans-serif`;
+  // Deck surface: grey trapezoid, darker at the far end for depth.
+  const dg = ctx.createLinearGradient(nearL.x, nearL.y, farL.x, farL.y);
+  dg.addColorStop(0, '#5a6673'); dg.addColorStop(1, '#3c4653');
+  ctx.fillStyle = dg;
+  ctx.beginPath();
+  ctx.moveTo(nearL.x, nearL.y); ctx.lineTo(nearR.x, nearR.y);
+  ctx.lineTo(farR.x, farR.y); ctx.lineTo(farL.x, farL.y);
+  ctx.closePath(); ctx.fill();
+  // Centreline dashes down the deck.
+  ctx.strokeStyle = 'rgba(240,244,248,0.75)';
+  ctx.lineWidth = Math.max(1.5, 2.5 * nearL.scale);
+  for (let f = 0.08; f < 0.95; f += 0.14) {
+    const a = project(cam, camPos, heading, pitch, roll, { x: carrier.x, y: cy + 0.1, z: carrier.z + hl - f * carrier.length });
+    const b = project(cam, camPos, heading, pitch, roll, { x: carrier.x, y: cy + 0.1, z: carrier.z + hl - (f + 0.07) * carrier.length });
+    if (!a || !b) continue;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+  // Deck edge lights: amber dots along both edges.
+  ctx.fillStyle = '#ffb347';
+  for (let f = 0; f <= 1; f += 0.1) {
+    for (const side of [-1, 1]) {
+      const p = project(cam, camPos, heading, pitch, roll, { x: carrier.x + side * hw, y: cy + 0.2, z: carrier.z + hl - f * carrier.length });
+      if (!p) continue;
+      ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(1.5, 2.6 * p.scale), 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  // Arrestor wires: three lines across the deck near the stern (far end),
+  // where the hook catches.
+  ctx.strokeStyle = 'rgba(20,24,30,0.85)';
+  ctx.lineWidth = Math.max(1.5, 2.2 * nearL.scale);
+  for (const f of [0.72, 0.78, 0.84]) {
+    const a = project(cam, camPos, heading, pitch, roll, { x: carrier.x - hw * 0.9, y: cy + 0.15, z: carrier.z + hl - f * carrier.length });
+    const b = project(cam, camPos, heading, pitch, roll, { x: carrier.x + hw * 0.9, y: cy + 0.15, z: carrier.z + hl - f * carrier.length });
+    if (!a || !b) continue;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+  // Island superstructure on the starboard (right, +x) edge, mid-deck:
+  // a grey block with a mast, a radar bar and a blinking light.
+  const isl = project(cam, camPos, heading, pitch, roll, { x: carrier.x + hw, y: cy, z: carrier.z - 10 });
+  const islTop = project(cam, camPos, heading, pitch, roll, { x: carrier.x + hw, y: cy + 26, z: carrier.z - 10 });
+  if (isl && islTop) {
+    const iw = Math.max(6, 26 * isl.scale), ih = isl.y - islTop.y;
+    ctx.fillStyle = '#4a5563';
+    ctx.fillRect(isl.x - iw * 0.3, islTop.y, iw, ih);
+    ctx.fillStyle = '#39424e';
+    ctx.fillRect(isl.x - iw * 0.3, islTop.y - Math.max(3, 8 * isl.scale), iw * 0.7, Math.max(3, 8 * isl.scale));
+    // Mast + radar bar.
+    ctx.strokeStyle = '#2c3440';
+    ctx.lineWidth = Math.max(1.5, 2 * isl.scale);
+    ctx.beginPath(); ctx.moveTo(isl.x, islTop.y - Math.max(3, 8 * isl.scale)); ctx.lineTo(isl.x, islTop.y - Math.max(6, 18 * isl.scale)); ctx.stroke();
+    ctx.strokeStyle = '#8a97a8';
+    ctx.beginPath(); ctx.moveTo(isl.x - iw * 0.4, islTop.y - Math.max(6, 18 * isl.scale)); ctx.lineTo(isl.x + iw * 0.4, islTop.y - Math.max(6, 18 * isl.scale)); ctx.stroke();
+    const blink = Math.sin(time * 4) > 0;
+    ctx.fillStyle = blink ? '#ff5a4a' : '#7a2a22';
+    ctx.beginPath(); ctx.arc(isl.x, islTop.y - Math.max(6, 18 * isl.scale) - 3, Math.max(2, 3 * isl.scale), 0, Math.PI * 2); ctx.fill();
+  }
+  // PAPI: four large glowing quads on the deck's near-right edge — two
+  // red / two white on the glidepath. `redsValue` is the frozen final
+  // read when supplied, so the deck shows the approach read after the
+  // trap instead of going all-red on the deck.
+  const reds = typeof redsValue === 'number' ? redsValue : papiReds(plane, carrier);
+  const papiBase = project(cam, camPos, heading, pitch, roll, { x: carrier.x + hw * 0.55, y: cy + 0.2, z: carrier.z + hl * 0.55 });
+  if (papiBase) {
+    const qw = Math.max(8, 14 * papiBase.scale), qh = Math.max(6, 11 * papiBase.scale);
+    const step = Math.max(10, 18 * papiBase.scale);
+    for (let i = 0; i < 4; i++) {
+      const px = papiBase.x + i * step;
+      const py = papiBase.y;
+      ctx.fillStyle = i < reds ? '#ff3b30' : '#ffffff';
+      ctx.shadowColor = i < reds ? '#ff3b30' : '#ffffff';
+      ctx.shadowBlur = 18;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(px + qw, py);
+      ctx.lineTo(px + qw * 0.82, py + qh);
+      ctx.lineTo(px + qw * 0.18, py + qh);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#ffd76a';
+    ctx.font = `700 ${Math.max(12, Math.min(16, 240 * papiBase.scale))}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
-    ctx.fillText('HA LONG SEAPLANE DOCK', c.x, c.y - h * 6.4);
+    ctx.fillText('PAPI', papiBase.x + step * 1.5, papiBase.y - 10);
+  }
+  // The carrier's name reads at approach distance; far away it would
+  // collide with the rings on screen.
+  if (depth < 1800) {
+    const nameP = project(cam, camPos, heading, pitch, roll, { x: carrier.x, y: cy + 2, z: carrier.z - hl * 0.4 });
+    if (nameP) {
+      ctx.fillStyle = 'rgba(10,20,18,0.66)';
+      ctx.font = `700 ${Math.max(13, Math.min(20, 300 * nameP.scale))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('CV HA LONG — CARRIER', nameP.x, nameP.y - 24 * nameP.scale - 8);
+    }
   }
 }
 

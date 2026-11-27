@@ -11,10 +11,10 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 const SHOTS = [
-  ['cover', '01-cover-dawn-mail.jpg'],
+  ['cover', '01-cover-dawn-canyon.jpg'],
   ['cockpit', '02-cockpit-gauges.jpg'],
   ['squall', '03-squall-rescue.jpg'],
-  ['medevac', '04-night-medevac.jpg'],
+  ['medevac', '04-night-carrier.jpg'],
 ];
 const SERVE_URL = process.env.SERVE_URL ?? 'http://127.0.0.1:8080';
 const OUT = join(process.cwd(), 'screenshots');

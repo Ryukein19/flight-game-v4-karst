@@ -15,12 +15,12 @@ export function buildDebrief(touch, mission) {
     rows: landingWords(g),
     detail: [
       `Sink rate ${touch.sink.toFixed(1)} m/s`,
-      `Alignment ${touch.align.toFixed(0)}° off dock heading`,
+      `Alignment ${touch.align.toFixed(0)}° off carrier heading`,
       `Flare ${touch.flare >= 0 ? '+' : ''}${touch.flare.toFixed(2)} rad`,
       `Fuel remaining ${Math.round(touch.fuel)}%`,
       `Touchdown ${Math.round(touch.speed * 1.94)} kt`,
     ],
-    missionText: mission.complete ? mission.completeText : 'Sortie ended at the water — the mission was not finished.',
+    missionText: mission.complete ? mission.completeText : 'Sortie ended on the deck — the mission was not finished.',
     missionComplete: mission.complete,
     score: mission.score,
   };
@@ -29,13 +29,15 @@ export function buildDebrief(touch, mission) {
 export function buildCrash(kind, plane, mission) {
   const titles = {
     karst: 'KARST STRIKE',
-    capsize: 'HULL BREACH — SHE CAPSIZED',
-    'hard-landing': 'HARD WATER LANDING',
+    ditch: 'DITCHED IN THE BAY',
+    'deck-crash': 'BOLTER — MISSED THE WIRES',
+    'hard-landing': 'HARD TRAP',
   };
   const bodies = {
-    karst: 'Limestone wins. The Queen clipped a karst tower — the hull is stove in and the sortie is over. The towers are stone; fly the gaps, not the rock.',
-    capsize: 'Too fast, too steep. The hull hit the water hard and rolled — the Queen is upside down in the bay. Flare, slow down, and let her settle.',
-    'hard-landing': 'A hard touchdown. She floats, but the hull took damage — check the gauge and fly her gently home.',
+    karst: 'Limestone wins. The Viper clipped a karst tower — the airframe is stove in and the sortie is over. The towers are stone; fly the gaps, not the rock.',
+    ditch: 'A fighter does not land on water. The Viper went down in the bay — the sortie is over. Keep her over the deck, or keep her flying.',
+    'deck-crash': 'Too fast, too steep. The hook missed the wires and the Viper ran off the deck — the sortie is over. Slow down, fly the slope, and let the wire catch her.',
+    'hard-landing': 'A hard trap. She caught the wire, but the airframe took damage — check the gauge and fly her gently home.',
   };
   return {
     kind,
@@ -48,7 +50,7 @@ export function buildCrash(kind, plane, mission) {
   };
 }
 
-// The debrief panel sits on the left third: the dock, the PAPI lights and
+// The debrief panel sits on the left third: the carrier, the PAPI lights and
 // the landing light stay visible on the right of the frame.
 export function drawDebrief(ctx, w, h, debrief) {
   const pw = 450, ph = 380;
@@ -107,7 +109,7 @@ export function drawCrash(ctx, w, h, crash) {
   wrapText(ctx, crash.body, w / 2, y + 92, pw - 72, 24);
   ctx.font = '700 16px system-ui, sans-serif';
   ctx.fillStyle = '#eafaf2';
-  ctx.fillText(`HULL ${crash.damage}%   •   FUEL ${crash.fuel}%   •   SCORE ${crash.score}`, w / 2, y + ph - 66);
+  ctx.fillText(`AIRFRAME ${crash.damage}%   •   FUEL ${crash.fuel}%   •   SCORE ${crash.score}`, w / 2, y + ph - 66);
   ctx.fillStyle = '#ffd76a';
   ctx.font = '800 17px system-ui, sans-serif';
   ctx.fillText(crash.hint, w / 2, y + ph - 32);

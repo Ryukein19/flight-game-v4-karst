@@ -24,7 +24,7 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.listen(8080, () => console.log('KARST QUEEN K-2 at http://localhost:8080'));
+server.listen(8080, () => console.log('KARST VIPER K-2 at http://localhost:8080'));
 
 // The game needs no build step: serve game/ with any static server and open
 // game/index.html. This tiny server is only a convenience for play-testing.

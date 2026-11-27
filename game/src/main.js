@@ -4,9 +4,9 @@
 // reads them out, and the scripted pilot flies the screenshots.
 
 import { newPlane, stepFlight, stepWater, checkKarstStrike, stepSquallDamage, isDead } from './flight-model.js';
-import { buildWorld, makeCamera, project, horizonY, drawSky, drawWater, drawFarRidge, drawWorldObjects } from './karst-terrain.js';
+import { buildWorld, makeCamera, project, horizonY, drawSky, drawWater, drawFarRidge, drawWorldObjects, drawBoat, papiReds } from './karst-terrain.js';
 import { newParticles, burstSpray, stepParticles, stepWake, drawWake, drawSpray, drawFloatRing, waveHeight } from './water-physics.js';
-import { drawCompass, drawTapes, drawBars, drawGaugeRow, drawChecklist, drawBanner, drawDecision, drawWarnings } from './hud-instruments.js';
+import { drawCompass, drawTapes, drawBars, drawGaugeRow, drawChecklist, drawBanner, drawDecision, drawWarnings, drawBoatDiamond } from './hud-instruments.js';
 import { newMission, missionTarget, updateMission, dropRaft, missionProgress, checklistLines, attachVillages } from './missions.js';
 import { PALETTES, newWeather, inSquall, windDrift, stepWeather, sunDirection, drawRain, drawStars, drawLandingLight } from './weather-squall.js';
 import { buildDebrief, buildCrash, drawDebrief, drawCrash, drawToast } from './landing-debrief.js';
@@ -167,9 +167,13 @@ function update(dt) {
     setToast('HARD TOUCHDOWN — the hull felt that', '#ff9a7a');
   }
   if (touch === 'splashdown') {
-    burstSpray(state.particles, plane.x, 1, plane.z, 36, 6);
+    burstSpray(state.particles, state.plane.x, 1, state.plane.z, 48, 7);
   }
   stepWake(state.wakeTrail, plane, dt);
+  // Bow spray while she runs on the water: takeoff and taxi throw water.
+  if (plane.onWater && plane.speed > 15) {
+    burstSpray(state.particles, plane.x, 1, plane.z, 2, 3);
+  }
   stepParticles(state.particles, dt);
 
   // Mission progress; a touchdown near the goal ends the sortie with a debrief.
@@ -260,13 +264,21 @@ function render() {
   drawFloatRing(ctx, cam, pose.pos, pose.heading, pose.pitch, pose.roll, state.plane, state.time);
 
   if (state.view === 'chase') drawChaseAircraft(ctx, W, H, state.plane, state.time);
-  else drawCockpitPanel(ctx, W, H, state.plane, state.mission, state.time);
+  else drawCockpitPanel(ctx, W, H, state.plane, state.mission, state.time, state.world);
+  // The SOS boat (and her raft) paint again on top of the aircraft when
+  // they are near and ahead — the fuselage must never hide the rescue.
+  if (state.view === 'chase' && state.mission.id === 'rescue' && !state.world.boat.rescued) {
+    const bp = project(cam, pose.pos, pose.heading, pose.pitch, pose.roll, { x: state.world.boat.x, y: 2, z: state.world.boat.z });
+    if (bp && bp.depth < 700 && bp.x > -50 && bp.x < W + 50 && bp.y > -50 && bp.y < H + 50) {
+      drawBoat(ctx, cam, pose.pos, pose.heading, pose.pitch, pose.roll, state.world.boat, pal, state.time);
+    }
+  }
   drawRain(ctx, W, H, state.weather, inSquall(state.weather, state.world, state.plane), state.time);
 
   // HUD.
   const headingDeg = ((state.plane.heading * 57.2958) % 360 + 360) % 360;
   drawCompass(ctx, W, headingDeg);
-  drawTapes(ctx, W, state.plane);
+  drawTapes(ctx, W, state.plane, papiReds(state.plane, state.world.dock));
   drawBars(ctx, state.plane);
   if (state.view === 'chase') drawGaugeRow(ctx, W, state.plane, state.mission);
   drawChecklist(ctx, W, H, state.mission, state.plane);
@@ -278,6 +290,14 @@ function render() {
   drawBanner(ctx, W, state.mission.banner, sub);
   drawDecision(ctx, W, H, state.plane, state.mission);
   drawWarnings(ctx, W, state.plane, state.weather);
+  // BOAT diamond with distance, over the rescue target.
+  if (state.mission.id === 'rescue' && !state.world.boat.rescued) {
+    const bp = project(cam, pose.pos, pose.heading, pose.pitch, pose.roll, { x: state.world.boat.x, y: 2, z: state.world.boat.z });
+    if (bp && bp.depth > 0 && bp.depth < 1500 && bp.x > 0 && bp.x < W && bp.y > 0 && bp.y < H) {
+      const bdist = Math.hypot(state.world.boat.x - state.plane.x, state.world.boat.z - state.plane.z);
+      drawBoatDiamond(ctx, bp.x, bp.y, bdist);
+    }
+  }
   if (state.mode === 'fly') drawToast(ctx, W, state.toast, state.time);
 
   if (state.mode === 'debrief' && state.debrief) drawDebrief(ctx, W, H, state.debrief);

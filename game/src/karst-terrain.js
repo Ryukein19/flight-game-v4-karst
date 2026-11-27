@@ -227,6 +227,11 @@ function drawKarstTower(ctx, cam, camPos, heading, pitch, roll, t, pal) {
   const wTop = Math.max(2, t.r * 0.42 * top.scale);
   const hPx = base.y - top.y;
   if (hPx < 4) return;
+  // Distance fade: far towers melt a little into the haze so the bay reads
+  // deeper; near towers stay solid.
+  const fade = Math.max(0.55, Math.min(1, 1.35 - base.depth / 2200));
+  ctx.save();
+  ctx.globalAlpha = fade;
   // Irregular silhouette: the tower narrows in bands, each band jittered by
   // the tower's seed so no two karsts share an outline.
   const bands = 5;
@@ -288,6 +293,7 @@ function drawKarstTower(ctx, cam, camPos, heading, pitch, roll, t, pal) {
   ctx.lineTo(right[2][0], right[2][1]);
   ctx.lineTo(left[2][0], left[2][1]);
   ctx.closePath(); ctx.fill();
+  ctx.restore();
 }
 
 // A hazy ridge of far karsts on the horizon, so the bay reads as a bay
@@ -416,6 +422,20 @@ function drawVillage(ctx, cam, camPos, heading, pitch, roll, v, pal, time) {
   }
 }
 
+// How many of the four PAPI lights show red for this approach: the
+// glidepath read, shared by the dock lights and the HUD mini-array.
+export function papiReds(plane, dock) {
+  const dx = plane.x - dock.x, dz = plane.z - dock.z;
+  const dist = Math.hypot(dx, dz);
+  const glide = dist > 40 ? Math.atan2(plane.y, dist) : 0;
+  const ideal = 0.055; // ~3.1 degrees
+  if (glide > ideal + 0.02) return 0;
+  if (glide > ideal + 0.008) return 1;
+  if (glide < ideal - 0.02) return 4;
+  if (glide < ideal - 0.008) return 3;
+  return 2;
+}
+
 function drawDock(ctx, cam, camPos, heading, pitch, roll, dock, pal, plane, time) {
   const c = project(cam, camPos, heading, pitch, roll, { x: dock.x, y: 2, z: dock.z });
   if (!c) return;
@@ -433,25 +453,30 @@ function drawDock(ctx, cam, camPos, heading, pitch, roll, dock, pal, plane, time
   const blink = Math.sin(time * 4) > 0;
   ctx.fillStyle = blink ? '#ff5a4a' : '#7a2a22';
   ctx.beginPath(); ctx.arc(c.x, c.y - h * 4.6, Math.max(2, 3.4 * s), 0, Math.PI * 2); ctx.fill();
-  // PAPI: two red / two white when on the glidepath to the dock.
-  const dx = plane.x - dock.x, dz = plane.z - dock.z;
-  const dist = Math.hypot(dx, dz);
-  const glide = dist > 40 ? Math.atan2(plane.y, dist) : 0;
-  const ideal = 0.055; // ~3.1 degrees
-  let reds = 2;
-  if (glide > ideal + 0.02) reds = 0;
-  else if (glide > ideal + 0.008) reds = 1;
-  else if (glide < ideal - 0.02) reds = 4;
-  else if (glide < ideal - 0.008) reds = 3;
+  // PAPI: four large glowing trapezoid quads on the dock edge — two red /
+  // two white on the glidepath. They sit on the dock's RIGHT edge: the
+  // debrief panel covers the left third and the fuselage the centre, so
+  // the left edge hides them in the medevac still.
+  const reds = papiReds(plane, dock);
+  const py = c.y - h * 1.2;
   for (let i = 0; i < 4; i++) {
-    const px = c.x - w * 0.62 + i * Math.max(4, 9 * s);
-    const py = c.y - h * 1.2;
+    const px = c.x + w * 0.12 + i * Math.max(10, 18 * s);
+    const qw = Math.max(8, 14 * s), qh = Math.max(6, 11 * s);
     ctx.fillStyle = i < reds ? '#ff3b30' : '#ffffff';
     ctx.shadowColor = i < reds ? '#ff3b30' : '#ffffff';
-    ctx.shadowBlur = 12;
-    ctx.beginPath(); ctx.arc(px, py, Math.max(2, 3.6 * s), 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 18;
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.lineTo(px + qw, py);
+    ctx.lineTo(px + qw * 0.82, py + qh);
+    ctx.lineTo(px + qw * 0.18, py + qh);
+    ctx.closePath(); ctx.fill();
   }
   ctx.shadowBlur = 0;
+  ctx.fillStyle = '#ffd76a';
+  ctx.font = `700 ${Math.max(12, Math.min(16, 240 * s))}px system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.fillText('PAPI', c.x + w * 0.12 + Math.max(10, 18 * s) * 1.5, py - 10);
   // The dock's name only reads at approach distance; far away it would
   // collide with the rings on screen.
   if (c.depth < 1800) {
@@ -462,16 +487,35 @@ function drawDock(ctx, cam, camPos, heading, pitch, roll, dock, pal, plane, time
   }
 }
 
-function drawBoat(ctx, cam, camPos, heading, pitch, roll, boat, pal, time) {
-  // The dropped life raft, floating orange where it fell.
+export function drawBoat(ctx, cam, camPos, heading, pitch, roll, boat, pal, time) {
+  // The dropped life raft, floating orange where it fell — twice the size
+  // it was, with a bright rim, a strobe and a foam wake, so it reads at
+  // a glance from the air.
   if (boat.raft) {
     const rp = project(cam, camPos, heading, pitch, roll, { x: boat.raft.x, y: 1.2, z: boat.raft.z });
     if (rp) {
-      const rr = Math.max(4, 13 * rp.scale);
+      const rr = Math.max(8, 26 * rp.scale);
+      // Foam wake trailing off behind the raft.
+      ctx.fillStyle = 'rgba(235,250,244,0.5)';
+      for (let i = 1; i <= 3; i++) {
+        ctx.beginPath();
+        ctx.ellipse(rp.x - i * rr * 0.9, rp.y + i * rr * 0.28, rr * (0.55 - i * 0.1), rr * 0.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.fillStyle = '#ff7a1e';
       ctx.beginPath(); ctx.arc(rp.x, rp.y, rr, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#ff5a1e';
+      ctx.lineWidth = Math.max(2, 3 * rp.scale);
+      ctx.beginPath(); ctx.arc(rp.x, rp.y, rr, 0, Math.PI * 2); ctx.stroke();
       ctx.fillStyle = '#ffd76a';
       ctx.beginPath(); ctx.arc(rp.x, rp.y, rr * 0.45, 0, Math.PI * 2); ctx.fill();
+      // Strobe: a white flash that pulses twice a second.
+      if (Math.sin(time * 12) > 0.2) {
+        ctx.fillStyle = '#ffffff';
+        ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 18;
+        ctx.beginPath(); ctx.arc(rp.x, rp.y, Math.max(2.5, rr * 0.22), 0, Math.PI * 2); ctx.fill();
+        ctx.shadowBlur = 0;
+      }
     }
   }
   const bob = Math.sin(time * 1.6) * 1.6;

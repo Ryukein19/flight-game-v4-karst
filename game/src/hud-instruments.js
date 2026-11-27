@@ -68,13 +68,26 @@ function tape(ctx, x, y, value, unit, label, format) {
   ctx.restore();
 }
 
-export function drawTapes(ctx, w, plane) {
+export function drawTapes(ctx, w, plane, papiReds) {
   tape(ctx, 92, 190, feet(plane.y), 'FT', 'ALT', (v) => String(Math.round(v)));
   tape(ctx, w - 92, 190, knots(plane.speed), 'KT', 'IAS', (v) => String(Math.round(v)));
   // Vertical speed under ALT.
   const vs = plane.verticalSpeed * 196.85; // fpm
   text(ctx, `V/S ${vs >= 0 ? '+' : ''}${Math.round(vs)} FPM`, 92, 312, '700 15px system-ui, sans-serif',
     Math.abs(vs) > 600 ? '#ff9a7a' : '#cfeee0', 'center');
+  // PAPI mini-array beside the IAS tape: the same four lights the dock
+  // shows, so the glidepath reads even when the dock is behind the plane.
+  if (typeof papiReds === 'number') {
+    const px = w - 172, py = 322;
+    text(ctx, 'PAPI', px, py + 8, '700 13px system-ui, sans-serif', '#9fd8c4', 'left');
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = i < papiReds ? '#ff3b30' : '#ffffff';
+      ctx.shadowColor = i < papiReds ? '#ff3b30' : '#ffffff';
+      ctx.shadowBlur = 8;
+      ctx.fillRect(px + 46 + i * 22, py, 16, 16);
+    }
+    ctx.shadowBlur = 0;
+  }
 }
 
 // Throttle, fuel and damage bars, bottom left.
@@ -198,6 +211,28 @@ export function drawBanner(ctx, w, line, sub) {
   ctx.beginPath(); ctx.roundRect(w / 2 - tw / 2 - 16, 86, tw + 32, 34, 8); ctx.fill();
   text(ctx, line, w / 2, 103, '800 21px system-ui, sans-serif', '#ffe9b0', 'center');
   if (sub) text(ctx, sub, w / 2, 134, '700 17px system-ui, sans-serif', '#eafaf2', 'center');
+  // The aircraft's nameplate lives in the HUD now, top left, not painted
+  // on the wing where it overlapped the art.
+  text(ctx, 'KARST QUEEN K-2', 24, 30, '800 16px system-ui, sans-serif', '#ffe9b0', 'left');
+  text(ctx, 'HA LONG BAY  •  TWIN-PROP AMPHIBIAN', 24, 50, '600 11px system-ui, sans-serif', '#9fd8c4', 'left');
+}
+
+// A HUD diamond over the SOS boat with its distance, so the boat reads
+// at a glance even when the fuselage is in the way.
+export function drawBoatDiamond(ctx, x, y, distM) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.PI / 4);
+  ctx.strokeStyle = '#ff8a3a';
+  ctx.lineWidth = 3;
+  ctx.shadowColor = '#ff8a3a'; ctx.shadowBlur = 10;
+  ctx.strokeRect(-13, -13, 26, 26);
+  ctx.restore();
+  ctx.shadowBlur = 0;
+  ctx.font = '800 15px system-ui, sans-serif';
+  ctx.fillStyle = '#ffb37a';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(`BOAT ${Math.round(distM)} m`, x, y - 28);
 }
 
 // Bingo-fuel DECISION panel: the choice, made visible in the still.

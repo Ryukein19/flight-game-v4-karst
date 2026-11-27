@@ -21,7 +21,7 @@ export function burstSpray(particles, x, y, z, count, power) {
     particles.push({
       x, y: y + 0.4, z,
       vx: Math.cos(a) * sp * 0.7, vy: 2 + Math.random() * power * 0.9, vz: Math.sin(a) * sp * 0.7,
-      life: 0.5 + Math.random() * 0.7, age: 0, size: 1.5 + Math.random() * 3,
+      life: 0.8 + Math.random() * 0.9, age: 0, size: 1.5 + Math.random() * 3,
     });
   }
 }
@@ -103,8 +103,8 @@ export function drawSpray(ctx, cam, camPos, heading, pitch, roll, particles) {
     const s = project(cam, camPos, heading, pitch, roll, p);
     if (!s) continue;
     const alpha = Math.max(0, 1 - p.age / p.life);
-    const r = Math.max(1, p.size * s.scale * 0.6);
-    ctx.fillStyle = `rgba(225,245,240,${(alpha * 0.85).toFixed(3)})`;
+    const r = Math.max(1, p.size * s.scale * 0.8);
+    ctx.fillStyle = `rgba(225,245,240,${(alpha * 0.9).toFixed(3)})`;
     ctx.beginPath();
     ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
     ctx.fill();

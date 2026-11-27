@@ -257,7 +257,7 @@ export function missionProgress(m, world) {
   return m.complete ? 'ABOARD THE CARRIER' : 'TRAP ON THE LIT DECK';
 }
 
-export function checklistLines(m) {
+export function checklistLines(m, papi) {
   if (m.id === 'mail') {
     // Five lines, not twelve: rings as one summary line, so the panel fits.
     const lines = [[m.ringsPassed === 8, `Rings ${m.ringsPassed} / 8`]];
@@ -279,9 +279,18 @@ export function checklistLines(m) {
       [m.complete, 'Trap on the carrier'],
     ];
   }
+  // The PAPI line shows the actual glidepath read — the same value the
+  // HUD mini-array draws (live while flying, frozen after the trap) —
+  // never a hardcoded claim. Ticked only when the read is on glidepath
+  // (2 red + 2 white); a 1-red final is slightly high, and the line
+  // says so instead of pretending otherwise. The fallback fires only
+  // when no read is supplied (no such caller in the game).
+  const papiLine = typeof papi === 'number'
+    ? [papi === 2, `PAPI: ${papi} red + ${4 - papi} white`]
+    : [true, 'PAPI: 2 red + 2 white'];
   return [
     [m.complete, 'Trap on the lit deck'],
-    [true, 'PAPI: 2 red + 2 white'],
+    papiLine,
     [true, 'Landing light on (F)'],
   ];
 }

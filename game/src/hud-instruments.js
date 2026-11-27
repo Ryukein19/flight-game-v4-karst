@@ -180,8 +180,10 @@ export function drawGaugeRow(ctx, w, plane, mission) {
 
 // Mission checklist panel, bottom right, anchored to the screen bottom so
 // it never runs off the frame however many lines the mission has.
-export function drawChecklist(ctx, w, h, mission, plane) {
-  const lines = checklistLines(mission);
+// `papiReds` is the effective glidepath read — the same number the PAPI
+// mini-array draws — so the checklist's PAPI line can never contradict it.
+export function drawChecklist(ctx, w, h, mission, plane, papiReds) {
+  const lines = checklistLines(mission, papiReds);
   const pw = 276;
   const ph = 34 + lines.length * 24 + 30;
   const x = w - 300, y = h - ph - 12;

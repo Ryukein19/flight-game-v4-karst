@@ -190,12 +190,23 @@ function update(dt) {
   stepWake(state.wakeTrail, plane, dt);
   stepParticles(state.particles, dt);
 
-  // PAPI freeze: the first time the jet crosses 150 m from the carrier
+  // PAPI freeze: the first time the jet crosses 90 m from the carrier
   // on final, record the glidepath read. After the trap the deck shows
   // that read — the approach read — instead of going all-red.
+  // 90 m, not 150: at 150 m she is still above the 3-degree slope
+  // (glide ~0.078, 0 reds), so freezing there recorded a read the
+  // approach never actually flew. And not 60 either: the glide curve
+  // crosses the 0/1-red boundary right around 55-60 m, so a 60 m freeze
+  // is frame-timing luck (measured 0 reds in the browser, 1 in the node
+  // sim). At 90 m the glide is at its flattest — ~0.070, dead centre of
+  // the 1-red band — so the frozen read is stable run to run. The
+  // scripted pilot flies the slope a touch high (glide bottoms at
+  // ~0.070, just above the 2-red band), so the real approach read is
+  // 1 red, not 2; the checklist shows this same value, so the two can
+  // never disagree again.
   if (state.papiFrozen === null && !plane.landed) {
     const dC = Math.hypot(plane.x - state.world.carrier.x, plane.z - state.world.carrier.z);
-    if (dC < 150) state.papiFrozen = papiReds(plane, state.world.carrier);
+    if (dC < 90) state.papiFrozen = papiReds(plane, state.world.carrier);
   }
 
   // Mission progress; a trap near the carrier ends the sortie with a debrief.
@@ -326,7 +337,7 @@ function render() {
   drawTapes(ctx, W, state.plane, papiValue);
   drawBars(ctx, state.plane);
   if (state.view === 'chase') drawGaugeRow(ctx, W, state.plane, state.mission);
-  drawChecklist(ctx, W, H, state.mission, state.plane);
+  drawChecklist(ctx, W, H, state.mission, state.plane, papiValue);
   const target = missionTarget(state.mission, state.world, state.plane);
   const tdist = Math.round(Math.hypot(target.x - state.plane.x, target.y - state.plane.y, target.z - state.plane.z));
   const sub = state.mission.complete

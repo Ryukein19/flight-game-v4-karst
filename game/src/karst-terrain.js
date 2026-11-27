@@ -38,12 +38,20 @@ export function buildWorld() {
     const cx = ax + t * dx, cz = az + t * dz;
     return Math.hypot(px - cx, pz - cz);
   }
+  // Also clear the dock approach (route end → dock) and the rescue leg
+  // (squall entry → SOS boat): the pilot flies those too.
+  const extraCorridors = [[0, -2420, 0, -2920], [620, -380, 980, -880]];
   for (let i = 0; i < 90; i++) {
     const x = (rng() - 0.5) * 5200;
     const z = 1300 - rng() * 4600;
     let clear = true;
     for (let s = 0; s < route.length - 1; s++) {
-      if (distToSegment(x, z, route[s].x, route[s].z, route[s + 1].x, route[s + 1].z) < 190) { clear = false; break; }
+      if (distToSegment(x, z, route[s].x, route[s].z, route[s + 1].x, route[s + 1].z) < 420) { clear = false; break; } // 420 m: the pilot's turn arcs swing that wide
+    }
+    if (clear) {
+      for (const [ax, az, bx, bz] of extraCorridors) {
+        if (distToSegment(x, z, ax, az, bx, bz) < 170) { clear = false; break; }
+      }
     }
     if (x * x + (z + 2900) * (z + 2900) < 260 * 260) clear = false; // dock clearing
     if (!clear) continue;
@@ -54,13 +62,17 @@ export function buildWorld() {
     });
   }
   // A few hero towers flanking the route, tall enough to read at thumbnail size.
+  // They stand 480–520 m off the route: the 180-degree turn back south
+  // after ring 8 swings 300 m wide, and heroes at 330 m sat in the swing.
   const heroes = [
-    { x: -330, z: -80, h: 265, r: 115 }, { x: 340, z: -420, h: 240, r: 108 },
-    { x: -360, z: -1180, h: 280, r: 120 }, { x: 370, z: -1700, h: 255, r: 112 },
-    { x: -340, z: -2150, h: 270, r: 116 }, { x: 300, z: -2600, h: 230, r: 106 },
+    { x: -500, z: -80, h: 265, r: 115 }, { x: 510, z: -420, h: 240, r: 108 },
+    { x: -490, z: -1180, h: 280, r: 120 }, { x: 500, z: -1700, h: 255, r: 112 },
+    { x: -480, z: -2150, h: 270, r: 116 }, { x: 490, z: -2600, h: 230, r: 106 },
   ];
   for (const hh of heroes) karsts.push({ ...hh, lean: 0, seed: hh.x, shade: 1, cap: 0.7 });
   // Near-field towers just outside the corridor: the pilot threads between them.
+  // They sit 380–520 m off the route — the autopilot's turn arcs swing wide,
+  // and a tower at 230 m is on the arc, not beside it.
   for (let i = 0; i < 12; i++) {
     const seg = route[Math.floor(rng() * (route.length - 1))];
     const side = rng() > 0.5 ? 1 : -1;
@@ -68,16 +80,20 @@ export function buildWorld() {
     const bx = seg.x + (route[route.indexOf(seg) + 1].x - seg.x) * along;
     const bz = seg.z + (route[route.indexOf(seg) + 1].z - seg.z) * along;
     karsts.push({
-      x: bx + side * (230 + rng() * 130), z: bz + (rng() - 0.5) * 120,
+      x: bx + side * (500 + rng() * 140), z: bz + (rng() - 0.5) * 120, // 500–640 m off the route: outside the turn arcs
       h: 150 + rng() * 110, r: 55 + rng() * 45, lean: (rng() - 0.5) * 20,
       seed: rng() * 1000, shade: 0.8 + rng() * 0.4, cap: rng(),
     });
   }
 
+  // The villages sit in open water 200 m off the route — inside the cleared
+  // corridor, and well clear of the hero towers that flank the route at
+  // 330 m. A village next to a hero tower means the mail descent flies
+  // straight into stone.
   const villages = [
-    { name: 'CUA VAN', x: 330, z: -560, boats: 9, delivered: false },
-    { name: 'VUNG VIENG', x: -350, z: -1330, boats: 11, delivered: false },
-    { name: 'CONG DAM', x: 320, z: -2130, boats: 8, delivered: false },
+    { name: 'CUA VAN', x: 210, z: -560, boats: 9, delivered: false },
+    { name: 'VUNG VIENG', x: -210, z: -1330, boats: 11, delivered: false },
+    { name: 'CONG DAM', x: 200, z: -2130, boats: 8, delivered: false },
   ];
   const rings = route.map((r, i) => ({
     x: r.x, z: r.z, y: r.y, radius: 20, index: i, passed: false,
@@ -209,7 +225,20 @@ function drawKarstTower(ctx, cam, camPos, heading, pitch, roll, t, pal) {
   if (!base || !top) return;
   const wBase = Math.max(3, t.r * base.scale);
   const wTop = Math.max(2, t.r * 0.42 * top.scale);
-  const jag = Math.sin(t.seed) * 0.12;
+  const hPx = base.y - top.y;
+  if (hPx < 4) return;
+  // Irregular silhouette: the tower narrows in bands, each band jittered by
+  // the tower's seed so no two karsts share an outline.
+  const bands = 5;
+  const left = [], right = [];
+  for (let i = 0; i <= bands; i++) {
+    const f = i / bands; // 0 = base, 1 = summit
+    const w = wBase + (wTop - wBase) * Math.pow(f, 0.8);
+    const jx = Math.sin(t.seed + i * 2.4) * w * 0.14;
+    const jy = top.y + hPx * (1 - f);
+    left.push([top.x - w + jx, jy]);
+    right.push([top.x + w + jx, jy]);
+  }
   const mistH = Math.max(4, 26 * base.scale);
   // Waterline mist.
   ctx.fillStyle = pal.mist;
@@ -217,34 +246,47 @@ function drawKarstTower(ctx, cam, camPos, heading, pitch, roll, t, pal) {
   ctx.ellipse(base.x, base.y - mistH * 0.3, wBase * 1.15, mistH * 0.55, 0, 0, Math.PI * 2);
   ctx.fill();
   // Shadow face (left) then sunlit face (right): dawn sun from the east.
+  // The split runs down the tower's centre with a slight lean.
+  const mid = left.map(([x, y], i) => [x + (right[i][0] - x) * 0.52, y]);
   ctx.fillStyle = pal.karstShade;
   ctx.beginPath();
-  ctx.moveTo(base.x - wBase, base.y);
-  ctx.lineTo(top.x - wTop * (1 + jag), top.y);
-  ctx.lineTo(top.x + wTop * 0.2, top.y + 4);
-  ctx.lineTo(base.x, base.y);
+  ctx.moveTo(left[0][0], left[0][1]);
+  for (const [x, y] of left) ctx.lineTo(x, y);
+  for (let i = mid.length - 1; i >= 0; i--) ctx.lineTo(mid[i][0], mid[i][1]);
   ctx.closePath(); ctx.fill();
   ctx.fillStyle = pal.karstSun;
   ctx.beginPath();
-  ctx.moveTo(base.x, base.y);
-  ctx.lineTo(top.x + wTop * 0.2, top.y + 4);
-  ctx.lineTo(top.x + wTop, top.y);
-  ctx.lineTo(base.x + wBase, base.y);
+  ctx.moveTo(mid[0][0], mid[0][1]);
+  for (const [x, y] of mid) ctx.lineTo(x, y);
+  for (let i = right.length - 1; i >= 0; i--) ctx.lineTo(right[i][0], right[i][1]);
   ctx.closePath(); ctx.fill();
-  // Green jungle cap on the summit.
+  // Vertical rain-streaks down the sunlit face for rock texture.
+  ctx.strokeStyle = 'rgba(60,45,25,0.20)';
+  ctx.lineWidth = Math.max(1, wBase * 0.03);
+  for (let i = 0; i < 4; i++) {
+    const fx = 0.58 + i * 0.09;
+    const x0 = top.x + (wBase * fx - wBase * 0.5) * 0.4;
+    ctx.beginPath();
+    ctx.moveTo(top.x + (right[0][0] - top.x) * fx * 0.9, base.y - hPx * 0.92);
+    ctx.quadraticCurveTo(top.x + (right[2][0] - top.x) * fx, base.y - hPx * 0.5, top.x + (right[4][0] - top.x) * fx * 0.85, base.y - hPx * 0.06);
+    ctx.stroke();
+  }
+  // Bushy green jungle cap on the summit, domed not flat.
   ctx.fillStyle = pal.karstCap;
   ctx.beginPath();
-  ctx.moveTo(top.x - wTop * 1.05, top.y + 3);
-  ctx.quadraticCurveTo(top.x, top.y - Math.max(4, wTop * 0.55), top.x + wTop * 1.05, top.y + 3);
-  ctx.quadraticCurveTo(top.x, top.y + Math.max(5, wTop * 0.5), top.x - wTop * 1.05, top.y + 3);
+  ctx.moveTo(top.x - wTop * 1.08, top.y + 4);
+  ctx.quadraticCurveTo(top.x - wTop * 0.7, top.y - Math.max(5, wTop * 0.75), top.x - wTop * 0.15, top.y - Math.max(3, wTop * 0.35));
+  ctx.quadraticCurveTo(top.x + wTop * 0.3, top.y - Math.max(6, wTop * 0.85), top.x + wTop * 0.8, top.y - Math.max(3, wTop * 0.4));
+  ctx.quadraticCurveTo(top.x + wTop * 1.08, top.y + 2, top.x + wTop * 1.08, top.y + 4);
+  ctx.quadraticCurveTo(top.x, top.y + Math.max(5, wTop * 0.5), top.x - wTop * 1.08, top.y + 4);
   ctx.fill();
   // A darker cliff band for depth.
-  ctx.fillStyle = 'rgba(40,52,44,0.25)';
+  ctx.fillStyle = 'rgba(40,52,44,0.22)';
   ctx.beginPath();
-  ctx.moveTo(base.x - wBase * 0.7, base.y - (base.y - top.y) * 0.25);
-  ctx.lineTo(base.x + wBase * 0.7, base.y - (base.y - top.y) * 0.25);
-  ctx.lineTo(base.x + wBase * 0.45, base.y - (base.y - top.y) * 0.42);
-  ctx.lineTo(base.x - wBase * 0.45, base.y - (base.y - top.y) * 0.42);
+  ctx.moveTo(left[1][0], left[1][1]);
+  ctx.lineTo(right[1][0], right[1][1]);
+  ctx.lineTo(right[2][0], right[2][1]);
+  ctx.lineTo(left[2][0], left[2][1]);
   ctx.closePath(); ctx.fill();
 }
 
@@ -410,13 +452,28 @@ function drawDock(ctx, cam, camPos, heading, pitch, roll, dock, pal, plane, time
     ctx.beginPath(); ctx.arc(px, py, Math.max(2, 3.6 * s), 0, Math.PI * 2); ctx.fill();
   }
   ctx.shadowBlur = 0;
-  ctx.fillStyle = 'rgba(10,20,18,0.66)';
-  ctx.font = `700 ${Math.max(13, Math.min(20, 300 * s))}px system-ui, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.fillText('HA LONG SEAPLANE DOCK', c.x, c.y - h * 6.4);
+  // The dock's name only reads at approach distance; far away it would
+  // collide with the rings on screen.
+  if (c.depth < 1800) {
+    ctx.fillStyle = 'rgba(10,20,18,0.66)';
+    ctx.font = `700 ${Math.max(13, Math.min(20, 300 * s))}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText('HA LONG SEAPLANE DOCK', c.x, c.y - h * 6.4);
+  }
 }
 
 function drawBoat(ctx, cam, camPos, heading, pitch, roll, boat, pal, time) {
+  // The dropped life raft, floating orange where it fell.
+  if (boat.raft) {
+    const rp = project(cam, camPos, heading, pitch, roll, { x: boat.raft.x, y: 1.2, z: boat.raft.z });
+    if (rp) {
+      const rr = Math.max(4, 13 * rp.scale);
+      ctx.fillStyle = '#ff7a1e';
+      ctx.beginPath(); ctx.arc(rp.x, rp.y, rr, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffd76a';
+      ctx.beginPath(); ctx.arc(rp.x, rp.y, rr * 0.45, 0, Math.PI * 2); ctx.fill();
+    }
+  }
   const bob = Math.sin(time * 1.6) * 1.6;
   const c = project(cam, camPos, heading, pitch, roll, { x: boat.x, y: 2 + bob, z: boat.z });
   if (!c) return;

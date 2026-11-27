@@ -174,11 +174,11 @@ export function drawCockpitPanel(ctx, w, h, plane, mission, time) {
   ctx.moveTo(0, top + 26);
   ctx.quadraticCurveTo(w * 0.5, top - 26, w, top + 26);
   ctx.stroke();
-  // Windscreen pillars.
+  // Windscreen pillars (two, at the quarters — a centre pillar would sit
+  // exactly over the ring ahead).
   ctx.fillStyle = '#0d120f';
   ctx.fillRect(w * 0.24, 0, 14, top + 10);
   ctx.fillRect(w * 0.74, 0, 14, top + 10);
-  ctx.fillRect(w * 0.49, 0, 10, top + 4);
 
   // Six lit gauges in a row.
   const gy = top + 86, gr = 44, gap = 108;
@@ -203,17 +203,17 @@ export function drawCockpitPanel(ctx, w, h, plane, mission, time) {
   ctx.font = '800 16px system-ui, sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(`THR ${Math.round(plane.throttle * 100)}%  •  ${mission.shortName.toUpperCase()}`, w / 2, gy + 88);
-  // Yoke.
+  // Yoke, low at the bottom edge so it never covers the console line.
   ctx.strokeStyle = '#2c3a34';
   ctx.lineWidth = 10;
   ctx.beginPath();
-  ctx.moveTo(w / 2 - 70, h - 8); ctx.lineTo(w / 2 - 70, h - 52);
-  ctx.moveTo(w / 2 + 70, h - 8); ctx.lineTo(w / 2 + 70, h - 52);
+  ctx.moveTo(w / 2 - 70, h - 2); ctx.lineTo(w / 2 - 70, h - 42);
+  ctx.moveTo(w / 2 + 70, h - 2); ctx.lineTo(w / 2 + 70, h - 42);
   ctx.stroke();
   ctx.strokeStyle = '#42544c';
   ctx.lineWidth = 12;
   ctx.beginPath();
-  ctx.arc(w / 2, h - 58, 74, Math.PI * 1.08, Math.PI * 1.92);
+  ctx.arc(w / 2, h + 8, 74, Math.PI * 1.08, Math.PI * 1.92);
   ctx.stroke();
   // Compass card on the panel.
   ctx.fillStyle = '#0b1512';

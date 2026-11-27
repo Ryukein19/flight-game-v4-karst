@@ -54,7 +54,7 @@ function startMission(id) {
   state.weather = newWeather(state.weatherMode);
   state.plane = newPlane();
   if (id === 'rescue') { state.plane.x = 620; state.plane.z = -380; state.plane.heading = 0.5; }
-  if (id === 'medevac') { state.plane.x = 60; state.plane.z = -1980; state.plane.fuel = 34; state.landingLight = true; }
+  if (id === 'medevac') { state.plane.x = 0; state.plane.z = -1980; state.plane.fuel = 34; state.landingLight = true; }
   state.debrief = null; state.crash = null; state.toast = null;
   state.particles = newParticles(); state.wakeTrail = [];
   state.mode = 'fly';
@@ -272,10 +272,13 @@ function render() {
   drawChecklist(ctx, W, H, state.mission, state.plane);
   const target = missionTarget(state.mission, state.world, state.plane);
   const tdist = Math.round(Math.hypot(target.x - state.plane.x, target.y - state.plane.y, target.z - state.plane.z));
-  drawBanner(ctx, W, state.mission.banner, `${target.label} — ${tdist} m   •   ${missionProgress(state.mission, state.world)}`);
+  const sub = state.mission.complete
+    ? state.mission.completeText
+    : `${target.label} — ${tdist} m   •   ${missionProgress(state.mission, state.world)}`;
+  drawBanner(ctx, W, state.mission.banner, sub);
   drawDecision(ctx, W, H, state.plane, state.mission);
   drawWarnings(ctx, W, state.plane, state.weather);
-  drawToast(ctx, W, state.toast, state.time);
+  if (state.mode === 'fly') drawToast(ctx, W, state.toast, state.time);
 
   if (state.mode === 'debrief' && state.debrief) drawDebrief(ctx, W, H, state.debrief);
   if (state.mode === 'crashed' && state.crash) drawCrash(ctx, W, H, state.crash);

@@ -65,15 +65,26 @@ export function missionTarget(m, world, plane) {
     if (nextRing) return { x: nextRing.x, y: nextRing.y, z: nextRing.z, label: `RING ${nextRing.index + 1}/8`, kind: 'ring' };
     const nextVillage = world.villages.find((v) => !v.delivered);
     if (nextVillage) return { x: nextVillage.x, y: 25, z: nextVillage.z, label: `MAIL — ${nextVillage.name}`, kind: 'village' };
-    return { x: world.dock.x, y: 12, z: world.dock.z + 420, label: 'LAND AT THE DOCK', kind: 'dock' };
+    return { x: world.dock.x, y: 8, z: world.dock.z + 120, label: 'LAND AT THE DOCK', kind: 'dock' };
   }
   if (m.id === 'rescue') {
     if (!m.raftDropped) return { x: world.boat.x, y: 55, z: world.boat.z, label: 'SOS BOAT — DROP RAFT (SPACE)', kind: 'boat' };
-    if (!world.boat.rescued) return { x: world.boat.x, y: 8, z: world.boat.z + 90, label: 'LAND BESIDE THE BOAT', kind: 'dock' };
+    if (!world.boat.rescued) {
+      // Two-stage landing: first fly 500 m past the boat to the north
+      // (the pilot is already heading that way), turn around slow, then
+      // fly the final south to the water beside her. Aiming straight at
+      // the landing point from the drop makes a 1 km orbit that never
+      // converges — the turn at 50 m/s is wider than the pattern.
+      const dBoat = Math.hypot(plane.x - world.boat.x, plane.z - world.boat.z);
+      if (dBoat > 350) return { x: world.boat.x, y: 45, z: world.boat.z - 500, label: 'CIRCUIT — FLY PAST, TURN, LAND', kind: 'boat' };
+      return { x: world.boat.x, y: 8, z: world.boat.z + 90, label: 'LAND BESIDE THE BOAT', kind: 'dock' };
+    }
     return { x: world.dock.x, y: 12, z: world.dock.z + 420, label: 'CREW SAFE — RETURN TO DOCK', kind: 'dock' };
   }
-  // medevac: straight to the dock, no detours — fuel is the decision.
-  return { x: world.dock.x, y: 14, z: world.dock.z + 520, label: 'LAND ON THE LIT DOCK', kind: 'dock' };
+  // medevac: straight in to the water 150 m south of the dock — close
+  // enough to complete, far enough that the lit dock and PAPI stay in
+  // frame ahead of the plane instead of hiding behind it.
+  return { x: world.dock.x, y: 8, z: world.dock.z + 150, label: 'LAND ON THE LIT DOCK', kind: 'dock' };
 }
 
 // ---------------------------------------------------------------------------
@@ -136,6 +147,7 @@ export function dropRaft(m, world, plane) {
   if (d < 130 && plane.y < 120) {
     m.raftOnTarget = true;
     m.score += 300;
+    world.boat.raft = { x: plane.x, z: plane.z }; // the raft, floating where it fell
     return 'raft';
   }
   return 'raft-miss';

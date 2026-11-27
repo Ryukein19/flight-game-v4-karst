@@ -126,9 +126,11 @@ export function drawLandingLight(ctx, cam, camPos, heading, pitch, roll, plane, 
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   for (const { s, d } of spots) {
-    const r = Math.max(6, 30 * s.scale * (1 + d / 160));
+    // Capped pools of light, not a flood: at close range the raw radius
+    // would paint the whole lower half of the frame yellow.
+    const r = Math.min(64, Math.max(6, 13 * s.scale * (1 + d / 220)));
     const g = ctx.createRadialGradient(s.x, s.y, 1, s.x, s.y, r);
-    g.addColorStop(0, 'rgba(255,230,160,0.5)');
+    g.addColorStop(0, 'rgba(255,230,160,0.34)');
     g.addColorStop(1, 'rgba(255,230,160,0)');
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, Math.PI * 2); ctx.fill();

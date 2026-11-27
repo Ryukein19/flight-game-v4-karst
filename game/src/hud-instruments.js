@@ -195,9 +195,9 @@ export function drawBanner(ctx, w, line, sub) {
   ctx.fillStyle = 'rgba(8,18,16,0.66)';
   ctx.font = '800 21px system-ui, sans-serif';
   const tw = ctx.measureText(line).width;
-  ctx.beginPath(); ctx.roundRect(w / 2 - tw / 2 - 16, 74, tw + 32, 34, 8); ctx.fill();
-  text(ctx, line, w / 2, 91, '800 21px system-ui, sans-serif', '#ffe9b0', 'center');
-  if (sub) text(ctx, sub, w / 2, 122, '700 17px system-ui, sans-serif', '#eafaf2', 'center');
+  ctx.beginPath(); ctx.roundRect(w / 2 - tw / 2 - 16, 86, tw + 32, 34, 8); ctx.fill();
+  text(ctx, line, w / 2, 103, '800 21px system-ui, sans-serif', '#ffe9b0', 'center');
+  if (sub) text(ctx, sub, w / 2, 134, '700 17px system-ui, sans-serif', '#eafaf2', 'center');
 }
 
 // Bingo-fuel DECISION panel: the choice, made visible in the still.

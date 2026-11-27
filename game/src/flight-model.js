@@ -119,8 +119,8 @@ export function checkKarstStrike(plane, world, time) {
     if (dist < t.r * 0.92 && plane.y < t.h) {
       if (time - plane.lastDamageAt < 1.2) return null;
       plane.lastDamageAt = time;
-      plane.damage = Math.min(PLANE.maxDamage, plane.damage + 45);
-      plane.speed *= 0.45;
+      plane.damage = Math.min(PLANE.maxDamage, plane.damage + 30);
+      plane.speed *= 0.7; // a graze slows her; it does not stop her dead
       return 'karst';
     }
   }
@@ -132,7 +132,7 @@ export function stepSquallDamage(plane, inSquall, dt, time) {
   if (!inSquall) return 0;
   const shake = (Math.sin(time * 7.3) + Math.sin(time * 13.1)) * 0.5;
   plane.roll += shake * 0.05 * dt * 60 * 0.016;
-  plane.damage = Math.min(PLANE.maxDamage, plane.damage + 1.6 * dt);
+  plane.damage = Math.min(PLANE.maxDamage, plane.damage + 0.5 * dt); // 0.5%/s: the squall hurts, it does not kill by itself
   return shake;
 }
 

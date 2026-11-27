@@ -62,7 +62,7 @@ export function gradeLanding(sink, align, flare, fuel, speed) {
   );
   const verdict =
     total >= 88 ? 'TEXTBOOK — glassy water, greased it on' :
-    total >= 70 ? 'SOLID — a working landing, mail stays dry' :
+    total >= 70 ? 'SOLID — a working landing, she floats and stays dry' :
     total >= 50 ? 'ROUGH — she floats, but the hull felt it' :
     'HARD — the Queen will need the boatyard';
   return { sinkScore, alignScore, flareScore, fuelScore, speedScore, total, verdict };

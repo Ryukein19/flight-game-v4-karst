@@ -48,10 +48,11 @@ export function buildCrash(kind, plane, mission) {
   };
 }
 
-// The debrief panel, drawn over the water after a landing.
+// The debrief panel sits on the left third: the dock, the PAPI lights and
+// the landing light stay visible on the right of the frame.
 export function drawDebrief(ctx, w, h, debrief) {
-  const pw = 560, ph = 400;
-  const x = (w - pw) / 2, y = (h - ph) / 2 - 20;
+  const pw = 450, ph = 380;
+  const x = 76, y = (h - ph) / 2 - 10;
   ctx.fillStyle = 'rgba(6,16,14,0.86)';
   ctx.strokeStyle = '#ffd76a';
   ctx.lineWidth = 2;
@@ -59,13 +60,13 @@ export function drawDebrief(ctx, w, h, debrief) {
   ctx.font = '800 24px system-ui, sans-serif';
   ctx.fillStyle = '#ffd76a';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('LANDING DEBRIEF', w / 2, y + 34);
+  ctx.fillText('LANDING DEBRIEF', x + pw / 2, y + 34);
   ctx.font = '800 52px system-ui, sans-serif';
   ctx.fillStyle = debrief.total >= 70 ? '#5ad8a0' : debrief.total >= 50 ? '#ffd76a' : '#ff9a7a';
-  ctx.fillText(`${debrief.total} / 100`, w / 2, y + 92);
+  ctx.fillText(`${debrief.total} / 100`, x + pw / 2, y + 92);
   ctx.font = '700 17px system-ui, sans-serif';
   ctx.fillStyle = '#eafaf2';
-  ctx.fillText(debrief.verdict, w / 2, y + 132);
+  ctx.fillText(debrief.verdict, x + pw / 2, y + 132);
   let yy = y + 172;
   for (const [label, val] of debrief.rows) {
     ctx.font = '700 16px system-ui, sans-serif';
@@ -80,10 +81,10 @@ export function drawDebrief(ctx, w, h, debrief) {
   ctx.font = '600 15px system-ui, sans-serif';
   ctx.fillStyle = '#cfeee0';
   ctx.textAlign = 'center';
-  ctx.fillText(debrief.missionText, w / 2, y + ph - 58);
+  ctx.fillText(debrief.missionText, x + pw / 2, y + ph - 58);
   ctx.fillStyle = '#ffd76a';
   ctx.font = '800 17px system-ui, sans-serif';
-  ctx.fillText(`SCORE ${debrief.score}   •   R — FLY AGAIN`, w / 2, y + ph - 28);
+  ctx.fillText(`SCORE ${debrief.score}   •   R — FLY AGAIN`, x + pw / 2, y + ph - 28);
 }
 
 // ---------------------------------------------------------------------------

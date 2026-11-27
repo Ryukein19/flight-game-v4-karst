@@ -260,9 +260,28 @@ function cameraPose() {
       heading: p.heading, pitch: p.pitch * 0.9, roll: p.roll * 0.25,
     };
   }
+  // Chase: pulled further back and higher than before (was 30 m / +8.5 m),
+  // looking down a touch more, so the ring, the next checkpoint and the
+  // carrier deck sit in open sky ahead of the jet instead of hiding
+  // behind her. Roll is damped (0.25, was 0.40) so the horizon stays
+  // steadier in a turn. The camera also leads the jet slightly toward
+  // the mission target (25% of the bearing, capped at 0.10 rad), so the
+  // target stays in frame through a turn instead of sliding out.
+  let heading = p.heading;
+  if (state.mission) {
+    const t = missionTarget(state.mission, state.world, p);
+    const dx = t.x - p.x, dz = t.z - p.z;
+    if (Math.hypot(dx, dz) > 30) {
+      const bearing = Math.atan2(dx, -dz);
+      let diff = bearing - heading;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      heading += Math.max(-0.10, Math.min(0.10, diff * 0.25));
+    }
+  }
   return {
-    pos: { x: p.x - fx * 30, y: p.y + 8.5, z: p.z - fz * 30 },
-    heading: p.heading, pitch: 0.07 + p.pitch * 0.45, roll: p.roll * 0.4,
+    pos: { x: p.x - fx * 42, y: p.y + 13, z: p.z - fz * 42 },
+    heading, pitch: 0.10 + p.pitch * 0.45, roll: p.roll * 0.25,
   };
 }
 

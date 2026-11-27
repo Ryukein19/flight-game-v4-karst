@@ -8,11 +8,14 @@
 // against the dawn sky and the teal water and reads at thumbnail size.
 
 export function drawChaseAircraft(ctx, w, h, plane, time, light = false) {
-  const cx = w / 2, cy = h * 0.66;
-  const S = Math.min(w, h) / 720; // scale: the Viper is LARGE in frame
+  const cx = w / 2, cy = h * 0.71;
+  const S = (Math.min(w, h) / 720) * 0.88; // the Viper sits lower and a touch
+  // smaller than before (was 0.66 / 1.0), so the ring and the target ahead
+  // clear her tail instead of hiding behind it — while she stays the
+  // cover's hero and still reads at thumbnail size
   ctx.save();
   ctx.translate(cx, cy);
-  ctx.rotate(plane.roll * 0.45);
+  ctx.rotate(plane.roll * 0.30); // steadier in a bank (was 0.45)
   ctx.scale(S, S);
 
   // Soft drop shadow on the water below the jet — two stacked ellipses,
